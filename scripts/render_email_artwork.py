@@ -48,18 +48,3 @@ for (name,bg,accent,ink,pale,brand,headline,sub,cta,foot,panel,rows,panel_cta) i
  d.text((931-tw/2,529),panel_cta,font=ft(16,True),fill="white")
  im.save(out/name,format="JPEG",quality=91,optimize=True,progressive=True)
 
-# TEMP OUTREACH PREVIEW TRANSFER START
-import urllib.request
-for _nm, _url in [
-("r-square-hvac-website-sample.jpg","https://sdmntpreastus2.oaiusercontent.com/files/00000000-bcf4-81f6-a977-b0313eeeb6bc/raw?se=2026-11-23T00%3A40%3A06Z&sp=r&sv=2026-06-06&sr=b&scid=88100aa9-c4f4-5844-95b2-da7d0a500c38&skoid=dd316919-ffbf-4550-9c54-dfc99f412009&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-11-22T02%3A42%3A21Z&ske=2026-11-23T02%3A42%3A21Z&sks=b&skv=2026-06-06&sig=IagpVa%2BWUvgk3mA8Z%2BRFFxnsPyzaJl2%2BP/1cPGN4lFI%3D"),
-("we-waterproofing-website-sample.jpg","https://sdmntpreastus2.oaiusercontent.com/files/00000000-2858-81f6-8f72-da6bf6533a9f/raw?se=2026-11-23T00%3A40%3A06Z&sp=r&sv=2026-06-06&sr=b&scid=a985a817-160a-5f03-8781-6a35bed1dece&skoid=dd316919-ffbf-4550-9c54-dfc99f412009&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-11-22T02%3A50%3A58Z&ske=2026-11-23T02%3A50%3A58Z&sks=b&skv=2026-06-06&sig=86/7uw41l7hJMwPudG9tHP6tauOrJf06tRKiEY7ILRI%3D"),
-("al-carbon-website-sample.jpg","https://sdmntpreastus2.oaiusercontent.com/files/00000000-9a3c-81f6-aa86-88b9ee697ad1/raw?se=2026-11-23T00%3A40%3A06Z&sp=r&sv=2026-06-06&sr=b&scid=e9927954-2c97-59dd-ad94-c88f142f5169&skoid=dd316919-ffbf-4550-9c54-dfc99f412009&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-11-22T12%3A13%3A17Z&ske=2026-11-23T12%3A13%3A17Z&sks=b&skv=2026-06-06&sig=hxn2jWGCblsQRloI3JDR%2BwLAPl8HwzKWQ/CqmygRWqQ%3D"),
-("bethesda-dental-care-website-sample.jpg","https://sdmntpreastus2.oaiusercontent.com/files/00000000-e0c4-81f6-8e18-5a59a7ecdc9f/raw?se=2026-11-23T00%3A40%3A06Z&sp=r&sv=2026-06-06&sr=b&scid=5d8c06ff-bec4-5d07-81f4-58aa6ac0c26f&skoid=dd316919-ffbf-4550-9c54-dfc99f412009&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-11-22T02%3A53%3A11Z&ske=2026-11-23T02%3A53%3A11Z&sks=b&skv=2026-06-06&sig=zR6kSzzKemM17KkYTIIaUL8UgZMtsEtxDbmHvl5mKu8%3D"),
-]:
-    try:
-        urllib.request.urlretrieve(_url,out/_nm)
-        print('PREVIEW_FILE_WRITTEN',_nm)
-    except Exception as exc:
-        print('PREVIEW_TRANSFER_FAILED',_nm,str(exc))
-        raise
-# TEMP OUTREACH PREVIEW TRANSFER END
