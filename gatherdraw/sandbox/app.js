@@ -75,7 +75,52 @@ async function restorePack(ev){
 }
 function participantMessage(p){return `A little surprise is waiting for you, ${p.name}! 🎁\nTap your private link to reveal your Secret Santa assignment:\n${p.url}\n\nKeep this link to yourself. Happy gifting!`}
 async function copyText(value){try{await navigator.clipboard.writeText(value);toast('Copied!');}catch(e){const area=document.createElement('textarea');area.value=value;area.style.position='fixed';area.style.top='-2000px';document.body.append(area);area.focus();area.select();const ok=document.execCommand('copy');area.remove();toast(ok?'Copied!':'Copy not available in this browser.')}}
-function renderInvitations(){const root=$('resultList');root.replaceChildren();for(const p of invitations){const card=document.createElement('article');card.className='result-card';const top=document.createElement('div');top.className='result-card-top';const b=document.createElement('b');b.textContent=p.name;const status=document.createElement('span');status.textContent='PRIVATE LINK READY';top.append(b,status);const note=document.createElement('p');note.textContent='Share this link with '+p.name+' only. The name they drew is not shown here.';const acts=document.createElement('div');acts.className='result-actions';const copy=document.createElement('button');copy.type='button';copy.textContent='Copy link';copy.setAttribute('aria-label',`Copy private reveal link for ${p.name}`);copy.addEventListener('click',()=>{copyText(p.url);billing.event('invite_copied')});acts.append(copy);const copyMessage=document.createElement('button');copyMessage.type='button';copyMessage.textContent='Copy message';copyMessage.setAttribute('aria-label',`Copy full invitation message for ${p.name}`);copyMessage.addEventListener('click',()=>{copyText(participantMessage(p));billing.event('invite_copied')});acts.append(copyMessage);if(p.phone){const phone=p.phone.replace(/[^+\d]/g,'');if(phone.replace(/\D/g,'').length>=7){const sms=document.createElement('a');sms.href='sms:'+phone+'?&body='+encodeURIComponent(participantMessage(p));sms.textContent='Open text message ↗';sms.setAttribute('aria-label',`Prepare text message for ${p.name}`);acts.append(sms)}}const email=document.createElement('a');email.href='mailto:?subject='+encodeURIComponent('Your personal GatherDraw assignment')+'&body='+encodeURIComponent(participantMessage(p));email.textContent='Email link ↗';acts.append(email);const whatsapp=document.createElement('a');whatsapp.href='https://wa.me/?text='+encodeURIComponent(participantMessage(p));whatsapp.target='_blank';whatsapp.rel='noopener noreferrer';whatsapp.textContent='WhatsApp ↗';acts.append(whatsapp);if(navigator.share){const native=document.createElement('button');native.type='button';native.textContent='Share…';native.addEventListener('click',async()=>{try{await navigator.share({title:'Your GatherDraw gift exchange',text:participantMessage(p)});}catch(_){/* User canceled share. */}});acts.append(native)}card.append(top,note,acts);root.append(card)}}
+// One prominent sharing action per person; secondary channels are in a compact menu.
+function renderInvitations(){
+ const root=$('resultList');root.replaceChildren();
+ for(const p of invitations){
+  const card=document.createElement('article');card.className='result-card';
+  const top=document.createElement('div');top.className='result-card-top';
+  const name=document.createElement('b');name.textContent=p.name;
+  const status=document.createElement('span');status.textContent='INVITE READY';
+  top.append(name,status);
+  const note=document.createElement('p');note.textContent='Only share this invitation with '+p.name+'.';
+  const actions=document.createElement('div');actions.className='result-actions';
+  const message=participantMessage(p);
+  const phone=p.phone.replace(/[^+\d]/g,'');
+  const hasPhone=phone.replace(/\D/g,'').length>=7;
+  const smsURL=hasPhone?'sms:'+phone+'?&body='+encodeURIComponent(message):'';
+  const share=document.createElement('button');share.type='button';share.className='invite-primary';
+  share.textContent=navigator.share?'Share invite ↗':hasPhone?'Text invite ↗':'Copy invite';
+  share.setAttribute('aria-label',`Share private invitation with ${p.name}`);
+  share.addEventListener('click',async()=>{
+   if(navigator.share){try{await navigator.share({title:'Your GatherDraw gift exchange',text:message});}catch(e){if(e?.name!=='AbortError')toast('Sharing unavailable here. Try More options.');}}
+   else if(smsURL)window.location.href=smsURL;
+   else copyText(message);
+  });
+  actions.append(share);
+  const more=document.createElement('details');more.className='invite-more';
+  const summary=document.createElement('summary');summary.textContent='More ▾';summary.setAttribute('aria-label',`More sharing options for ${p.name}`);
+  more.append(summary);
+  const menu=document.createElement('div');menu.className='invite-menu';
+  function option(label,act){
+   const button=document.createElement('button');button.type='button';button.textContent=label;
+   button.addEventListener('click',()=>{act();more.open=false});menu.append(button);
+  }
+  function link(label,href,newTab=false){
+   const a=document.createElement('a');a.textContent=label;a.href=href;
+   if(newTab){a.target='_blank';a.rel='noopener noreferrer';}
+   a.addEventListener('click',()=>{more.open=false});menu.append(a);
+  }
+  if(hasPhone)link('Text '+p.name,smsURL);
+  link('WhatsApp','https://wa.me/?text='+encodeURIComponent(message),true);
+  link('Email','mailto:?subject='+encodeURIComponent('Your personal GatherDraw assignment')+'&body='+encodeURIComponent(message));
+  option('Copy just the link',()=>{copyText(p.url);billing.event('invite_copied')});
+  option('Copy full message',()=>{copyText(message);billing.event('invite_copied')});
+  more.append(menu);actions.append(more);
+  card.append(top,note,actions);root.append(card);
+ }
+}
 function downloadPack(){if(!invitations.length)return;const rows=[['Participant','Phone (provided by organizer)','Private reveal URL'],...invitations.map(p=>[p.name,p.phone,p.url])];const csv=rows.map(row=>row.map(val=>{let s=String(val);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='gatherdraw-private-organizer-pack.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Organizer pack downloaded. Keep it private!')}
 function reset(){if(invitations.length&&!confirm('Start a new exchange? The current result links will disappear from this page. Download your organizer pack first.'))return;invitations=[];paidInfo=null;eventId=null;try{sessionStorage.removeItem('gatherdraw_pending');sessionStorage.removeItem('gatherdraw_paid')}catch(_){ }$('results').hidden=true;$('auditNote').hidden=true;$('restoreStatus').textContent='';people.length=0;exclusions.length=0;for(let i=0;i<3;i++)addPerson();renderExclusions();$('eventName').value='The Holiday Gift Exchange';$('eventNote').value='';$('budget').value='25';$('theme').value='Secret Santa';$('noSwaps').checked=false;hideError();$('create').scrollIntoView({behavior:'smooth'})}
 function fillDemo(){if(people.some(p=>p.name.trim())&&!confirm('Replace the current participant names with four examples?'))return;people.length=0;exclusions.length=0;[['Amara','','Loves books, candles and chai'],['Jordan','','Coffee beans or puzzles'],['Sam','','Anything handmade'],['Taylor','','Plant lovers and good snacks']].forEach(p=>addPerson(...p));$('eventName').value='Friendsmas Gift Swap';$('budget').value='30';$('eventNote').value='Bring your wrapped gift to our celebration!';renderExclusions();$('create').scrollIntoView({behavior:'smooth',block:'start'});toast('Example group added—try the draw!')}
