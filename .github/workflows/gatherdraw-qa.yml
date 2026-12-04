@@ -38,3 +38,21 @@ jobs:
         run: node --test gatherdraw/api/test/worker.test.mjs
       - name: Smoke test published sandbox and Worker without making payments
         run: node gatherdraw/qa/public-smoke.mjs
+
+  browser-e2e:
+    needs: source-and-worker-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: npm install --no-save playwright@1.56.1
+      - name: Install Chromium for browser QA
+        run: npx playwright install --with-deps chromium
+      - name: Test draw, reveal, CSV recovery and paid-size gate on published sandbox
+        run: node gatherdraw/qa/browser-flow.mjs
