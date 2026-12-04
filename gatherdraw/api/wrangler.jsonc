@@ -4,7 +4,7 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-03",
   "vars": {
-    "APP_URL": "https://kaluzy.github.io/gatherdraw/",
+    "APP_URL": "https://kaluzy.github.io/gatherdraw/sandbox/",
     "STRIPE_PRICE_ID": "price_1Uik8kGRUwntKAsSQx3veeJH",
     "ALLOW_LOCAL_TEST": "false"
   },
