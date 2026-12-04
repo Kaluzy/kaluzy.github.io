@@ -36,3 +36,5 @@ jobs:
         run: node --test gatherdraw/qa/contract.test.mjs
       - name: Verify backend payment and draw behavior with local mocks
         run: node --test gatherdraw/api/test/worker.test.mjs
+      - name: Smoke test published sandbox and Worker without making payments
+        run: node gatherdraw/qa/public-smoke.mjs
