@@ -24,7 +24,7 @@ test('sandbox API and Stripe return URL stay isolated from public site',()=>{
 });
 test('all JS DOM IDs exist on the sandbox page',()=>{
   const ids=[...new Set([...ui.matchAll(/\$\(['"]([^'"]+)['"]\)/g)].map(m=>m[1]))];
-  for(const id of ids) assert.match(html,new RegExp('\\bid=["\\\']'+id+'["\\\']'), 'Missing DOM ID: '+id);
+  for(const id of ids) assert.ok(html.includes('id="'+id+'"') || html.includes("id='"+id+"'"),'Missing DOM ID: '+id);
 });
 test('sandbox includes all frontend scripts',()=>{
   for(const filename of ['engine.js','config.js','billing.js','app.js'])assert.ok(html.includes('src="'+filename+'"'));
