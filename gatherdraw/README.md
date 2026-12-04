@@ -1,45 +1,30 @@
-# GatherDraw — Working Browser Beta
+# GatherDraw V2 — Holiday Edition + Secure Payments Architecture
 
-GatherDraw is a responsive static web app for gift exchanges. It can be hosted on GitHub Pages under `/gatherdraw/` with **no backend** and no API keys. It is a genuine functional drawing utility (not a wireframe) but **not** a commercial SaaS yet.
+**Prepared December 3, 2026.** The static site is safe to publish to GitHub Pages. The payment API in `api/` is locally tested but not deployed; its secrets and Cloudflare database are not available. **The public beta remains free for all group sizes** until a real server-side payment gate exists.
 
-## Features now implemented
+## What's new
 
-- Add 2–60 people, optional phone numbers and gift-hint notes.
-- Event name, type, gift budget, date, and invitation note.
-- Fair one-to-one assignment: no self matches, no duplicate recipients.
-- Bidirectional exclusions for couples/households, optional prohibition on two-person reciprocal swaps.
-- Cryptographically random selection and randomized constraint-aware backtracking, including impossible-case errors.
-- One individually encrypted AES-GCM recipient link per giver. The unique AES key travels in the URL fragment, which is never sent to the GitHub Pages server as part of an HTTP request. **Whoever has a link—including the organizer—can reveal that assignment.** Links can be reopened/forwarded; they are not one-time-use.
-- Organizer manually copies links or opens SMS and email composers. No bulk SMS or email sending.
-- Local CSV organizer-pack download. Never post it publicly; it holds every recipient link.
-- Accessible mobile-first interface, no sign-in and no participant database.
+- Shorter holiday homepage: keeps the Christmas tree and gift envelopes; minimizes the marketing sections and hides optional matching rules until needed.
+- Clearly states: beta free for everyone; planned pricing **free up to 5 / $10 for 6–60** once enabled.
+- Personal reveal links, CSV downloads, browser-sent SMS/email, plus WhatsApp/native sharing.
+- Plain-language `/policies.html` explaining current limitations, privacy and draft refund handling. No false live-refund guarantees.
+- `config.js` is intentionally set to `API_BASE_URL: ''` and `BETA_MODE:true` to keep the page free until the API is deployed.
+- `billing.js` contains an HTTPS-only bridge to the future backend; no Stripe keys are ever exposed in the frontend.
+- `api/` contains the Worker, SQLite D1 schema, tests, and a deploy guide.
 
-## Limitations and disclaimers
+## Tested
 
-- The matching algorithm runs in the organizer's browser. The organizer could view the private links. We cannot honestly claim the organizer is unable to see matches without a different design/backend.
-- If the organizer navigates away without downloading the CSV, links cannot be recovered because there is no server database or automatic storage.
-- There is no payment processing, tracking, notifications, confirmation of link open, wishlist updating, automatic SMS, or organizer account.
-- Only the recipient's hint **as written by the organizer** is included. Recipients cannot edit it after the draw.
-- The app does not store phone numbers or names in a database; the organizer's browser and local CSV may contain them, and SMS/email apps handle shared messages.
-- Anyone given a personal URL can see its match, so never post all links in a group chat.
-- Event links are not revocable without a backend. If you redraw, previously distributed links will still work.
-- HTTPS or localhost is needed for `crypto.subtle` and clipboard APIs; GitHub Pages provides HTTPS.
+- `node --test api/test/worker.test.mjs`: matching, unpaid rejection, paid verification, cross-roster enforcement, repeat-draw consistency and analytics access control.
+- Browser UI simulations at 390px, 768px and 1440px: zero horizontal overflow, no JS exceptions, working 4- and 6-person beta flows. Security/cryptographic tests run under Node; the browser snapshot harness uses a **stubbed encryption method** due to restricted navigation in the execution environment.
+- Earlier V1 matching engine tests: 1200 randomized draws and encryption/tamper validation.
 
-## Run locally
+## Unfinished / launch blockers
 
-```sh
-cd gatherdraw
-python3 -m http.server 8080
-# open http://localhost:8080/
-```
+1. Deploy Cloudflare Worker + D1 and securely enter Stripe test secret, organizer-pack secret, and admin reporting token.
+2. Point `config.js` to the Worker and turn `BETA_MODE` off **for sandbox testing** only.
+3. Test *new* group-bound Stripe checkout, redirect, validation and server draw in a publicly accessible end-to-end run. Previous $10 sandbox payment from a generic link did not unlock any group.
+4. Configure and inspect aggregate visitor analytics; it does not run without the backend.
+5. Verify Telnyx account and opt-in compliance if automated SMS is pursued. SMS and email buttons currently open the organizer's own apps; **no auto-delivery**.
+6. Finalize customer-support contact, live refund terms and tax settings before accepting real payments.
 
-## Potential paid product path (not implemented)
-
-- Keep the basic matching free; differentiate with **trusted automated SMS invitations**, group confirmations, simple wishlists, a rescheduling flow, payment, and recurring office/community event tools.
-- Paid SMS requires a private backend, provider credentials, compliant consent & opt-out handling, abuse protection, and per-message cost controls.
-- Paid unlocks must be verified server-side; do not use a static browser-only paywall.
-- Validate real demand through an organizer-focused pilot before setting a price.
-
-## Test
-
-`node tests/engine.test.js` and Playwright browser tests; see `tests/`.
+For secure deployment instructions see [`api/README.md`](api/README.md).

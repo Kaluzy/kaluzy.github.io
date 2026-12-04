@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gatherdraw-payments-sandbox",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "vars": {
+    "APP_URL": "https://kaluzy.github.io/gatherdraw/",
+    "STRIPE_PRICE_ID": "price_1Uik8kGRUwntKAsSQx3veeJH",
+    "ALLOW_LOCAL_TEST": "false"
+  },
+  "d1_databases": [
+    {"binding":"DB", "database_name":"gatherdraw-sandbox", "database_id":"REPLACE_WITH_YOUR_D1_DATABASE_ID"}
+  ],
+  "triggers": {"crons":["0 7 * * 0"]}
+}
