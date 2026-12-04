@@ -28,3 +28,14 @@
 6. Finalize customer-support contact, live refund terms and tax settings before accepting real payments.
 
 For secure deployment instructions see [`api/README.md`](api/README.md).
+
+## December 2026 security update (V2.1)
+
+- `api/src/worker.mjs` now refuses Stripe live secret keys (`sk_live_`) so the test backend cannot accidentally collect real funds.
+- Refunds, unpaid sessions, wrong Stripe products, altered rosters, incorrect event IDs, and expired organizer packs cannot unlock a new draw.
+- Encrypted packs expire after 90 days, while a tiny **non-sensitive paid-event tombstone** is retained to prevent the old payment from creating new matches.
+- `metrics.html` is a private token-protected reporting interface for counts of pageviews, draws, checkout attempts and invite copying. Counts are not unique visitors. Its token is not saved in local storage or in the URL.
+- Frontend `config.js` allows `ANALYTICS_API_BASE_URL` to be set separately from paid checkout, so the app can gather anonymous aggregate metrics while `BETA_MODE` remains `true`.
+- **The Worker and D1 database are still not deployed.** Analytics and paid unlock are not active; GitHub Pages remains the free beta until those steps are completed.
+
+The backend is written for Cloudflare Workers + D1. There is currently no connected Cloudflare account administration tool in this chat; do not put Cloudflare or Stripe secrets into the GitHub repository, screenshots or this conversation. See `api/README.md` for the official Wrangler deployment workflow.

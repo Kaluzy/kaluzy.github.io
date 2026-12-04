@@ -1,6 +1,6 @@
 # GatherDraw — Secure Paid Draw Backend (Sandbox)
 
-This is working **server-side code and local automated tests** for a one-time $10 gift-exchange organizer pass. It is **not deployed** until a Cloudflare Worker, a D1 database, and Stripe sandbox secrets are configured. The public GitHub Pages app intentionally stays free until that happens.
+This is working **server-side code and local automated tests** for a one-time $10 gift-exchange organizer pass. It is **not deployed** until a Cloudflare Worker, a D1 database, and Stripe sandbox secrets are configured. The public GitHub Pages app intentionally stays free until that happens. **This version rejects any Stripe `sk_live_` key; sandbox-only mode is enforced server-side.**
 
 ## Why this backend exists
 
@@ -77,8 +77,12 @@ Then use a *new* 6-person test event at the live URL. Stripe's **test card** `42
 curl -H 'Authorization: Bearer <your ADMIN_METRICS_TOKEN>' 'https://<your-worker-domain>/api/metrics'
 ```
 
-Pageviews are **not unique visitors**. You cannot claim a named person visited without consent and appropriate identification.
+While the free beta is running, aggregate tracking can be activated independently of paid checkout by setting `ANALYTICS_API_BASE_URL` in frontend `config.js` to the deployed Worker URL and leaving `BETA_MODE: true`. Pageviews are **not unique visitors**. You cannot claim a named person visited without consent and appropriate identification.
 
 ## Before real payments
 
 Replace the sandbox price and secret with live versions *only after* tax registration, privacy/refund policy and support contact are finalized, receipt/dispute handling is established, rate limits/abuse defenses are reviewed, and an end-to-end live-mode QA is completed. Do not reuse a sandbox payment as evidence of production authorization. This backend requires deployment and operational monitoring; it is not a commercial launch on its own.
+
+## Sandbox-only safety controls
+
+The Worker rejects `sk_live_` credentials; production rollout requires a **separate reviewed release**. Encrypted assignment packs are purged to an `EXPIRED` tombstone after 90 days, preventing a successful old payment from authorizing a new random draw. Do not call the server production-ready without rate limiting, abuse defenses, terms, verified support channel, tax review and recovery flow.

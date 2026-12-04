@@ -3,5 +3,7 @@
 window.GatherDrawSettings=Object.freeze({
   API_BASE_URL: '',
   BETA_MODE: true,
+  // Optional cookie-free aggregate counts; leave blank until the Worker is deployed.
+  ANALYTICS_API_BASE_URL: '',
   ANALYTICS_SOURCE: 'website'
 });
