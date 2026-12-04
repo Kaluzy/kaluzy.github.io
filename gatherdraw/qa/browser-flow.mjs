@@ -6,7 +6,7 @@ import { join } from 'node:path';
 const SITE='https://kaluzy.github.io/gatherdraw/sandbox/';
 let browser;
 try {
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true,permissions:['clipboard-read','clipboard-write']});
   const page=await ctx.newPage();
   await page.goto(SITE,{waitUntil:'domcontentloaded',timeout:30000});
