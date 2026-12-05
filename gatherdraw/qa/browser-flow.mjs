@@ -19,6 +19,13 @@ try {
   await page.locator('#results').waitFor({state:'visible',timeout:25000});
   assert.equal(await page.locator('.result-card').count(),4);
   console.log('PASS: mobile four-person draw created four private invitations');
+  await page.locator('#runDraw').click();
+  await page.locator('#formError').waitFor({state:'visible'});
+  assert.match(await page.locator('#formError').innerText(),/already exists/i);
+  assert.equal(await page.locator('.result-card').count(),4);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile result cards overflow the viewport');
+  console.log('PASS: an existing draw cannot be reshuffled, mobile cards fit the screen');
+
 
   const first=page.locator('.result-card').first();
   assert.equal(await first.locator('.invite-primary').count(),1);
@@ -42,6 +49,16 @@ try {
   const recipient=(await privatePage.locator('#recipientName').innerText()).trim();
   assert.ok(names.includes(recipient)&&recipient!==giver,'Recipient must belong to roster and differ from giver');
   console.log('PASS: copy-link opens standalone reveal page and reveals a valid private assignment');
+  const broken=new URL(link),segments=broken.hash.slice(1).split('.');
+  segments[2]=(segments[2][0]==='A'?'B':'A')+segments[2].slice(1);
+  broken.hash=segments.join('.');
+  const tampered=await ctx.newPage();
+  await tampered.goto(broken.toString(),{waitUntil:'domcontentloaded',timeout:30000});
+  await tampered.locator('#openReveal').click();
+  await tampered.locator('#revealError').waitFor({state:'visible'});
+  assert.equal(await tampered.locator('#revealAfter').isHidden(),true);
+  console.log('PASS: changed private token refuses to reveal anyone');
+
 
   const file=join(tmpdir(),'gatherdraw-qa-organizer.csv');
   const [download]=await Promise.all([
@@ -64,6 +81,27 @@ try {
   assert.match(await paidSize.locator('#runDraw').innerText(),/checkout/i);
   assert.equal(await paidSize.locator('#results').isHidden(),true);
   console.log('PASS: six-person group shows sandbox checkout gate; no draw or payment was initiated');
+  const canceled=await ctx.newPage();
+  const originalDraft={
+    eventId:'550e8400-e29b-41d4-a716-446655440022',
+    rosterHash:'a'.repeat(64),
+    people:Array.from({length:6},(_,i)=>({id:'qa-'+i,name:'Saved Participant '+(i+1),phone:'',wish:'Gift '+i})),
+    exclusions:[{a:'qa-0',b:'qa-1'}],
+    fields:{eventName:'Saved Holiday Exchange',theme:'Secret Santa',budget:'42',eventDate:'2026-12-24',eventNote:'Saved notes',noSwaps:true},
+    created:Date.now()
+  };
+  await canceled.addInitScript(draft=>sessionStorage.setItem('gatherdraw_pending',JSON.stringify(draft)),originalDraft);
+  await canceled.goto(SITE+'?payment_canceled=1',{waitUntil:'domcontentloaded',timeout:30000});
+  await canceled.waitForFunction(()=>document.querySelector('#peopleCount')?.textContent.includes('6 people'),null,{timeout:25000});
+  assert.equal(await canceled.locator('#eventName').inputValue(),'Saved Holiday Exchange');
+  assert.equal(await canceled.locator('#budget').inputValue(),'42');
+  assert.equal(await canceled.locator('.person-row:not(.wish-row) input[type=text]').nth(5).inputValue(),'Saved Participant 6');
+  assert.equal(await canceled.locator('#noSwaps').isChecked(),true);
+  assert.equal(await canceled.locator('.exclusion-chip').count(),1);
+  await canceled.waitForFunction(()=>!location.search.includes('payment_canceled'));
+  assert.equal(await canceled.evaluate(()=>sessionStorage.getItem('gatherdraw_pending')),null);
+  console.log('PASS: canceled checkout restores all participant inputs and rules, removes stale URL flag');
+
   await browser.close();
   process.exit(0);
 } catch(e) {
