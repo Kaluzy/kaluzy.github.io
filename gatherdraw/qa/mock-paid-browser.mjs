@@ -36,7 +36,8 @@ try {
   await page.route(API+'/api/**',async route=>{
     const u=new URL(route.request().url());
     const path=u.pathname;
-    const headers={'content-type':'application/json','access-control-allow-origin':'https://kaluzy.github.io'};
+    const headers={'content-type':'application/json','access-control-allow-origin':'https://kaluzy.github.io','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type,Authorization'};
+    if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return;}
     let value={},status=200;
     if(path==='/api/health')value={healthy:true,sandbox:true,paymentConfigured:true,analyticsConfigured:true};
     else if(path==='/api/verify'){
