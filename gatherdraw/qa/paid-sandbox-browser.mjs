@@ -7,7 +7,7 @@ const SITE='https://kaluzy.github.io/gatherdraw/sandbox/';
 const API='https://gatherdraw-payments-sandbox.kaluzyt.workers.dev';
 const roster=['Test Giver One','Test Giver Two','Test Giver Three','Test Giver Four','Test Giver Five','Test Giver Six'];
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-let browser,stage='preflight';
+let browser,page,stage='preflight';
 
 async function fillInAnyFrame(page,selectors,value,optional=false){
   const deadline=Date.now()+(optional?3500:35000);
@@ -66,7 +66,7 @@ try {
     acceptDownloads:true,
     permissions:['clipboard-read','clipboard-write']
   });
-  const page=await context.newPage();
+  page=await context.newPage();
   await page.goto(SITE,{waitUntil:'domcontentloaded',timeout:35000});
   const cfg=await page.evaluate(()=>window.GatherDrawSettings);
   assert.equal(cfg.BETA_MODE,false);
@@ -85,25 +85,30 @@ try {
   assert.equal(new URL(page.url()).hostname,'checkout.stripe.com');
   console.log('PASS: six-person group creates a real hosted Stripe TEST checkout');
 
-  stage='stripe-test-card-input';
+  stage='stripe-email';
   await fillInAnyFrame(page,[
     'input[type=email]','input[name=email]','input[id*=email i]'
   ],'gatherdraw-qa@example.com');
+  stage='stripe-cardholder-optional';
   await fillInAnyFrame(page,[
     'input[autocomplete="cc-name"]','input[name="billingName"]','input[name="name"]'
   ],'GatherDraw Sandbox QA',true);
+  stage='stripe-card-number';
   await fillInAnyFrame(page,[
     'input[autocomplete="cc-number"]','input[name="cardnumber"]','input[id="cardNumber"]',
     'input[placeholder*="1234 1234"]','input[data-elements-stable-field-name="cardNumber"]'
   ],'4242424242424242');
+  stage='stripe-expiry';
   await fillInAnyFrame(page,[
     'input[autocomplete="cc-exp"]','input[name="exp-date"]','input[id="cardExpiry"]',
     'input[placeholder*="MM / YY"]','input[placeholder*="MM/YY"]'
   ],'1230');
+  stage='stripe-cvc';
   await fillInAnyFrame(page,[
     'input[autocomplete="cc-csc"]','input[name="cvc"]','input[id="cardCvc"]',
     'input[placeholder*="CVC"]'
   ],'123');
+  stage='stripe-postal-optional';
   await fillInAnyFrame(page,[
     'input[autocomplete="postal-code"]','input[name="postalCode"]','input[id*="postal" i]',
     'input[placeholder*="ZIP"]'
@@ -138,6 +143,21 @@ try {
   console.log('SUCCESS: controlled six-person SANDBOX-only checkout / paid draw / idempotency test completed');
 } catch(e){
   console.error('INCOMPLETE: sandbox-only payment QA stage='+stage+'; error='+(e?.name||'Error'));
+  // Log ONLY attribute names, types and placeholders, never input values, private URLs or tokens.
+  if(page){
+    try{
+      const frames=[];
+      for(const frame of page.frames()){
+        const fields=await frame.locator('input').evaluateAll(els=>els.slice(0,30).map(el=>({
+          id:el.id||'',name:el.getAttribute('name')||'',type:el.getAttribute('type')||'',
+          placeholder:el.getAttribute('placeholder')||'',autocomplete:el.getAttribute('autocomplete')||''
+        }))).catch(()=>[]);
+        frames.push({origin:new URL(frame.url()).origin,fields});
+      }
+      console.log('SAFE_FIELD_METADATA '+JSON.stringify(frames).slice(0,4500));
+    }catch(_){console.log('SAFE_FIELD_METADATA unavailable');}
+  }
+
   // Fail rather than claiming full end-to-end success. Do not print secrets, URLs, or token payloads.
   process.exitCode=1;
 } finally {
