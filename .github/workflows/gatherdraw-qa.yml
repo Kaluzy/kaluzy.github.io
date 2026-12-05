@@ -58,3 +58,5 @@ jobs:
           google-chrome --version
       - name: Test draw, reveal, CSV recovery and paid-size gate on published sandbox
         run: node gatherdraw/qa/browser-flow.mjs
+      - name: Test verified paid return and repeat draw with mocked Stripe responses
+        run: node gatherdraw/qa/mock-paid-browser.mjs
