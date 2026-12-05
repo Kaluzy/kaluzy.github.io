@@ -1,10 +1,7 @@
-name: GatherDraw One-Time Sandbox Payment QA
+name: GatherDraw Manual Sandbox Payment QA
 
 on:
-  push:
-    paths:
-      - '.github/workflows/gatherdraw-sandbox-paid-once.yml'
-      - 'gatherdraw/qa/paid-sandbox-browser.mjs'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +12,6 @@ concurrency:
 
 jobs:
   paid-sandbox-once:
-    if: ${{ contains(github.event.head_commit.message, '[run-sandbox-payment-qa]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
