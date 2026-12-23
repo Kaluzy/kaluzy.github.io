@@ -578,3 +578,30 @@ strong {
     margin-block: 8px;
   }
 }
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.chapters button {
+  display: block;
+  margin: 0 0 6px;
+  text-align: center;
+  padding: 12px 0;
+  font: 700 13px monospace;
+  letter-spacing: 0;
+}
+.chapters button[aria-pressed="true"] {
+  background: #ff9a45;
+  color: #081729;
+}
+@media (max-width: 430px) {
+  dialog {
+    padding: 16px;
+  }
+  dialog button {
+    padding: 12px 9px;
+    font-size: 12px;
+    letter-spacing: 0.7px;
+  }
+}

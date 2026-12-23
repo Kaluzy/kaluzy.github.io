@@ -9,15 +9,24 @@ for (const warzone of [false, true])
           missions[stage][0],
           weapon,
           warzone ? "Warzone" : "Standard",
-          "stock",
+          stage < 5 ? "stock" : "upgraded",
         ].join(" "),
         () => {
-          const f = new Flight(stage, [0, 0, 0, 0], undefined, weapon, warzone);
+          const f = new Flight(
+            stage,
+            stage < 5 ? [0, 0, 0, 0] : [3, 3, 3, 3, 3],
+            undefined,
+            weapon,
+            warzone,
+          );
           let aim = 240;
           for (let frame = 0; frame < 120 * 120 && !f.done; frame++) {
             if (frame % 18 === 0) {
               let enemy = f.boss || f.enemies.find((e) => e.y > 0 && e.y < 590);
               if (enemy) aim = enemy.x;
+              for (const b of f.beams)
+                if (b.delay < 0.42 && Math.abs(aim - b.x) < 50)
+                  aim = b.x + (b.x > 240 ? -78 : 78);
               if (f.red.some((b) => Math.hypot(b.x - f.x, b.y - f.y) < 85))
                 f.emp();
             }
@@ -196,4 +205,60 @@ test("warzone adds ships, higher bullet speeds and higher credit rewards", () =>
     runs.map((f) => f.payout(false).bounty),
     [5, 8],
   );
+});
+test("campaign difficulty increases and every boss has valid attacks", () => {
+  assert.equal(missions.length, 20);
+  let prev;
+  for (let i = 0; i < missions.length; i++) {
+    const f = new Flight(i, [0, 0, 0, 0]);
+    if (prev) {
+      assert.ok(f.bossHP > prev.bossHP);
+      assert.ok(f.count >= prev.count && f.interval <= prev.interval);
+    }
+    const boss = { big: true, x: 240, y: 170, round: 0, hp: 100, max: 100 };
+    for (let n = 0; n < f.route.length; n++) {
+      f.red = [];
+      f.volley(boss);
+      assert.ok(f.red.length > 0 && boss.reload >= 0.5);
+    }
+    prev = f;
+  }
+});
+test("beam lanes telegraph, strike and expire", () => {
+  let f = new Flight(10, [0, 0, 0, 0]);
+  f.strike(f.x);
+  f.support(1);
+  assert.equal(f.hp, 5);
+  f.support(0.36);
+  assert.equal(f.hp, 4);
+  f.support(0.4);
+  assert.equal(f.beams.length, 0);
+});
+test("all missions in sequence with upgrades funded by previous clears", () => {
+  const tech = [0, 0, 0, 0, 0];
+  let credits = 0;
+  for (let stage = 0; stage < missions.length; stage++) {
+    const f = new Flight(stage, tech, undefined, "cannon", false);
+    let aim = 240;
+    for (let frame = 0; frame < 120 * 120 && !f.done; frame++) {
+      if (frame % 18 === 0) {
+        const e = f.boss || f.enemies.find((e) => e.y > 0 && e.y < 590);
+        if (e) aim = e.x;
+        for (const b of f.beams)
+          if (b.delay < 0.42 && Math.abs(aim - b.x) < 50)
+            aim = b.x + (b.x > 240 ? -78 : 78);
+        if (f.red.some((b) => Math.hypot(b.x - f.x, b.y - f.y) < 85)) f.emp();
+      }
+      f.tick(1 / 120, 0, 0, { x: aim, y: 680 });
+    }
+    assert.ok(f.won, "mission " + (stage + 1));
+    credits += f.payout(true).total;
+    for (const i of [0, 1, 2, 3, 4]) {
+      const cost = (i === 4 ? [320, 550, 850] : [90, 180, 300])[tech[i]];
+      if (cost <= credits) {
+        credits -= cost;
+        tech[i]++;
+      }
+    }
+  }
 });

@@ -4,6 +4,21 @@ const missions = [
   ["Amber Gulf", "Helix", 8, "sea", "sepia(.65) saturate(1.7)"],
   ["Polar Night", "Eclipse", 9, "ice", "hue-rotate(47deg) brightness(.68)"],
   ["Black Current", "Titan", 10, "sea", "hue-rotate(32deg) brightness(.58)"],
+  ["Rust Narrows", "Viper", 11, "canyon", "none", "401"],
+  ["Glass Harbor", "Ghost", 11, "harbor", "none", "142"],
+  ["Ember Run", "Furnace", 12, "caldera", "none", "503"],
+  ["White Signal", "Borealis", 12, "ice", "contrast(1.13)", "254"],
+  ["Iron Gate", "Bastion", 13, "canyon", "sepia(.4)", "4315"],
+  ["Port Meridian", "Siren", 13, "harbor", "hue-rotate(30deg)", "614"],
+  ["Ashfall", "Pyre", 14, "caldera", "brightness(.82)", "526"],
+  ["Sunken Fleet", "Kraken", 14, "sea", "saturate(1.4)", "3624"],
+  ["Cold Orbit", "Specter", 15, "ice", "hue-rotate(18deg)", "6425"],
+  ["Red Horizon", "Chimera", 15, "canyon", "saturate(1.45)", "4563"],
+  ["Neon Break", "Mirage", 16, "harbor", "hue-rotate(-50deg)", "7146"],
+  ["Obsidian Bay", "Reaper", 16, "caldera", "contrast(1.3)", "7524"],
+  ["Silent Divide", "Phantom", 17, "ice", "brightness(.74)", "6473"],
+  ["Last Anchorage", "Leviathan", 17, "harbor", "saturate(1.4)", "57364"],
+  ["Zero Hour", "Nemesis", 18, "caldera", "saturate(1.4)", "76453210"],
 ];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -59,7 +74,15 @@ class Flight {
       done: false,
     });
     this.count = missions[stage][2];
-    this.arrival = this.count * 3.3 + 4;
+    this.depth = Math.max(0, stage - 4);
+    this.interval = 3.3 - this.depth * 0.038;
+    this.arrival = this.count * this.interval + 4;
+    this.bossHP = 112 + Math.min(4, stage) * 30 + this.depth * 12;
+    this.route = missions[stage][5] || ["0", "1", "2", "3", "1230"][stage];
+    this.escort = tech[4] || 0;
+    this.supportFire = 0;
+    this.beams = [];
+    this.nextStrike = stage >= 10 ? 8 : Infinity;
   }
   // A fresh pair launches only when a visible target is ahead.
   seekers(dt) {
@@ -207,7 +230,8 @@ class Flight {
         y: -40 - [Math.abs(i - 2) * 48, i * 45, 0, (4 - i) * 45][pattern],
         hp: heavy ? 6 : 2,
         r: heavy ? 26 : 19,
-        speed: (heavy ? 85 : 124) + this.stage * 8,
+        speed:
+          (heavy ? 85 : 124) + Math.min(4, this.stage) * 8 + this.depth * 2.2,
         reload: 1.2 + i * 0.35,
         heavy,
         pattern,
@@ -229,6 +253,20 @@ class Flight {
         reload: 2.05,
       });
     }
+    if (this.stage >= 5 && this.wave % 3 === 2) {
+      const left = this.wave % 2 === 0;
+      this.enemies.push({
+        base: left ? 25 : 455,
+        x: left ? 25 : 455,
+        y: -110,
+        r: 21,
+        hp: 3,
+        speed: 165 + this.depth * 2,
+        reload: 1.55,
+        interceptor: true,
+        pattern: 1,
+      });
+    }
     this.wave++;
   }
   volley(e) {
@@ -246,15 +284,39 @@ class Flight {
         w: sin(a) * s * (this.warzone ? 1.22 : 1),
       });
     if (!e.big) {
-      shoot(aim, 155 + this.stage * 12);
+      shoot(aim, 155 + Math.min(4, this.stage) * 12 + this.depth * 2.5);
       if (e.heavy) for (let d of [-1, 1]) shoot(aim + 0.32 * d, 155);
-      e.reload = this.warzone ? 1.95 : 3.1;
+      e.reload = (this.warzone ? 1.95 : 3.1) - this.depth * 0.036;
       return;
     }
     let rage = e.hp < e.max / 2;
     e.round++;
     if (this.warzone && e.round % 3 === 1) this.bombard(this.x, this.y);
-    let style = this.stage === 4 ? e.round % 4 : this.stage;
+    const style = Number(this.route[(e.round - 1) % this.route.length]);
+    if (this.stage === 19 && e.hp < e.max / 3 && e.round % 3 === 0)
+      this.strike(this.x);
+    // Split fans, rotating spirals, fixed strike lanes, and staggered crossfire.
+    if (style === 4) {
+      for (const side of [-1, 1])
+        for (let i = 0; i < 4; i++)
+          shoot(aim + side * (0.09 + i * 0.22), 198 + i * 9);
+    }
+    if (style === 5) {
+      for (let i = 0; i < 12; i++)
+        for (let layer = 0; layer < 2; layer++)
+          shoot((i * PI) / 6 + e.round * 0.31 + layer * 0.21, 155 + layer * 67);
+    }
+    if (style === 6) {
+      this.strike(this.x);
+      for (let i = -3; i <= 3; i++) shoot(aim + i * 0.33, 184);
+    }
+    if (style === 7) {
+      for (let i = -3; i <= 3; i++)
+        for (const dir of [-1, 1])
+          shoot(PI / 2 + i * 0.29 + 0.135 * dir, dir > 0 ? 239 : 161);
+      this.bombard(this.x, this.y);
+    }
+
     if (style === 0) for (let i = -2; i <= 2; i++) shoot(aim + i * 0.29, 192);
     if (style === 1)
       for (let i = -4; i <= 4; i++)
@@ -266,7 +328,45 @@ class Flight {
       for (let i of [-1, 0, 1])
         for (let s of [166, 230]) shoot(aim + i * 0.38, s);
     if (rage && style !== 0) shoot(aim, 211);
-    e.reload = (rage ? 0.87 : 1.24) - this.stage * 0.045;
+    e.reload =
+      (rage ? 0.87 : 1.24) -
+      Math.min(4, this.stage) * 0.045 -
+      this.depth * 0.011;
+  }
+  strike(x) {
+    this.beams.push({ x: clamp(x, 35, 445), delay: 1.35 });
+    this.sound("warning", x);
+  }
+  support(dt) {
+    for (const beam of this.beams) {
+      if (beam.delay > 0 && beam.delay <= dt) this.sound("rail", beam.x);
+      beam.delay -= dt;
+      if (beam.delay <= 0 && Math.abs(this.x - beam.x) < 25) this.damage();
+    }
+    this.beams = this.beams.filter((b) => b.delay > -0.32);
+    if (this.t >= this.nextStrike && !this.boss) {
+      this.strike(this.x);
+      if (this.stage >= 15)
+        this.strike(this.x < 240 ? this.x + 145 : this.x - 145);
+      this.nextStrike += 12 - this.depth * 0.3;
+    }
+    if (!this.escort) return;
+    this.supportFire -= dt;
+    if (this.supportFire > 0) return;
+    this.supportFire = 0.65 - 0.1 * this.escort;
+    for (const side of [-1, 1]) {
+      const x = clamp(this.x + side * 46, 12, 468);
+      const foe = this.enemies
+        .filter((e) => e.y < this.y && e.y > 0)
+        .sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+      if (foe)
+        this.shots.push({
+          x,
+          y: this.y + 18,
+          v: clamp(((foe.x - x) * 775) / (this.y + 18 - foe.y), -365, 365),
+          drone: true,
+        });
+    }
   }
   firePrimary() {
     const cycle = 0.15 - 0.016 * this.tech[0];
@@ -351,10 +451,12 @@ class Flight {
     this.steer(dt, dx, dy, target);
     if (this.t - this.lastKill > 2.25) this.chain = 0;
     this.artillery(dt);
+    this.support(dt);
     if (this.fire <= 0) this.firePrimary();
-    if (this.wave < this.count && this.t > this.wave * 3.3) this.spawn();
+    if (this.wave < this.count && this.t > this.wave * this.interval)
+      this.spawn();
     if (this.t >= this.arrival && !this.boss) {
-      const max = 112 + this.stage * 30;
+      const max = this.bossHP;
       this.boss = {
         x: 240,
         y: -80,
@@ -376,7 +478,12 @@ class Flight {
     for (let e of this.enemies) {
       if (e.big) {
         e.x =
-          240 + 130 * sin((this.t - this.arrival) * (1.05 + 0.12 * this.stage));
+          240 +
+          130 *
+            sin(
+              (this.t - this.arrival) *
+                (1.05 + 0.12 * Math.min(4, this.stage) + this.depth * 0.019),
+            );
         e.y = Math.min(183 + 20 * sin(this.t * 2), e.y + dt * 112);
       } else {
         if (!e.naval && !e.passed && e.y > this.y - 75) {
@@ -388,6 +495,12 @@ class Flight {
           e.base +
           (e.naval ? 0 : 39) * sin(this.t * 2 + (e.pattern === 1 ? 0 : e.base));
       }
+      if (e.interceptor)
+        e.x =
+          e.base +
+          (e.base < 240 ? 1 : -1) *
+            410 *
+            Math.sin((Math.max(0, e.y) * PI) / 850);
       for (const b of this.shots) this.impact(b, e);
       if (e.hp <= 0) {
         this.kills++;

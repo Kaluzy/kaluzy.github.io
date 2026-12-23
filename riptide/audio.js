@@ -23,10 +23,59 @@ class Soundtrack {
     this.load("ordnance.wav")
       .then((buffer) => (this.ordnance = buffer))
       .catch(() => (this.failed = true));
-    this.load("night.mp3")
-      .then((buffer) => this.loop(buffer, "music", buffer.duration))
-      .catch(() => (this.failed = true));
+    this.stems = [];
+    this.pressure = 0;
+    this.musicStart = this.ctx.currentTime;
+    for (const [i, file] of ["night.mp3", "siege.mp3"].entries()) {
+      this.load(file)
+        .then((buffer) => {
+          const stem = this.ctx.createGain();
+          stem.connect(this.buses.music);
+          this.stems[i] = stem;
+          const source = this.ctx.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          source.loopEnd = Math.min(51.2, buffer.duration);
+          source.connect(stem);
+          source.start(
+            0,
+            (this.ctx.currentTime - this.musicStart) % source.loopEnd,
+          );
+          this.blend();
+        })
+        .catch(() => (this.failed = true));
+    }
     this.mix(false);
+  }
+  blend() {
+    // Equal-power crossfade between two 75 BPM, sixteen-bar arrangements.
+    const angle = (this.pressure * Math.PI) / 2;
+    this.stems.forEach((g, i) => {
+      const target =
+        this.stems.filter(Boolean).length < 2
+          ? 1
+          : i
+            ? Math.sin(angle)
+            : Math.cos(angle);
+      g.gain.setTargetAtTime(target, this.ctx.currentTime, 0.48);
+    });
+  }
+  intensity(f) {
+    const phase = f.boss
+      ? 1
+      : f.arrival - f.t < 4
+        ? 0.68
+        : f.warzone
+          ? 0.24
+          : 0;
+    if (phase !== this.pressure) {
+      this.pressure = phase;
+      this.blend();
+      if (phase === 0.68) this.play("incoming");
+    }
+    const danger = f.hp === 1;
+    if (danger && !this.danger) this.play("danger");
+    this.danger = danger;
   }
   async load(url) {
     const res = await fetch(url);
@@ -45,6 +94,7 @@ class Soundtrack {
   mix(flying) {
     this.flying = flying;
     const s = this.settings;
+    this.buses.music.gain.cancelScheduledValues(this.ctx.currentTime);
     for (const [key, bus] of Object.entries(this.buses)) {
       const vol = s.sound && (flying || key === "effects") ? s[key] : 0;
       bus.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.045);
@@ -87,8 +137,20 @@ class Soundtrack {
     source.start(t, 0.4, 1.55);
   }
   play(event, x = 240) {
-    if (event === "pass") return this.flyby(x);
     if (!this.settings.sound || !this.settings.effects) return;
+    const now = this.ctx.currentTime;
+    if (event === "explosion" || event === "coin") {
+      const key = event + "Limit";
+      if (now < (this[key] || 0)) return;
+      this[key] = now + (event === "coin" ? 0.07 : 0.055);
+    }
+    if (event === "warning" || event === "danger" || event === "incoming") {
+      const music = this.buses.music.gain;
+      music.cancelScheduledValues(now);
+      music.setTargetAtTime(this.settings.music * 0.42, now, 0.04);
+      music.setTargetAtTime(this.settings.music, now + 0.48, 0.24);
+    }
+    if (event === "pass") return this.flyby(x);
     const sounds = {
       rail: [0, 1, 0.36],
       flak: [1, 1, 0.31],
@@ -123,6 +185,8 @@ class Soundtrack {
     }
     const notes =
       {
+        incoming: [110, 164.81, 220, 329.63],
+        danger: [466, 233, 466, 233],
         ui: [392],
         coin: [880, 1320],
         boost: [440, 660, 880],

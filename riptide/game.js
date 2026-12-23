@@ -34,6 +34,7 @@ const systems = [
   "Hull plating",
   "Coin magnet",
   "EMP capacitor",
+  "Escort drones",
 ];
 const save = {
   coins: 0,
@@ -43,7 +44,8 @@ const save = {
   skin: 0,
   owned: [0],
   cleared: 0,
-  best: [0, 0, 0, 0, 0],
+  best: [],
+  medals: [],
   yards: 0,
   sound: true,
   music: 0.5,
@@ -55,6 +57,13 @@ try {
   save.legacy = Number(localStorage.riptide) || 0;
   Object.assign(save, JSON.parse(localStorage.riptide2 || "{}"));
 } catch {}
+// Fill only missing slots when upgrading a five-mission save.
+save.best = missions.map((_, i) => save.best[i] || 0);
+save.medals = missions.map(
+  (_, i) => save.medals[i] || (i < save.cleared ? 1 : 0),
+);
+save.tech = systems.map((_, i) => save.tech[i] || 0);
+const number = (i) => String(i + 1).padStart(2, "0");
 function persist() {
   try {
     localStorage.riptide2 = JSON.stringify(save);
@@ -64,7 +73,7 @@ function persist() {
 }
 let raf,
   audio,
-  stage = Math.min(4, save.cleared),
+  stage = Math.min(missions.length - 1, save.cleared),
   flight,
   paused,
   last,
@@ -84,9 +93,10 @@ function hub() {
   jet.style.filter =
     filters[save.skin] + " drop-shadow(10px 32px 12px #00162890)";
   if (!save.skin) jet.style.filter = "drop-shadow(10px 32px 12px #00162890)";
-  $("#progress").textContent = save.cleared + " OF 5 CLEARED";
+  $("#progress").textContent =
+    save.cleared + " OF " + missions.length + " CLEARED";
 
-  $("#route").textContent = "0" + (stage + 1) + "   /   " + name + "    ›";
+  $("#route").textContent = number(stage) + "   /   " + name + "    ›";
   $("#wallet").textContent = save.coins.toLocaleString();
   $("#wallet").setAttribute(
     "aria-label",
@@ -182,14 +192,30 @@ function swap() {
   sound("ui");
 }
 $("#switch").onclick = swap;
-function map() {
-  const back = panel(
-    "Missions",
-    "Clear each boss to unlock the next sector. Replay any cleared mission for credits.",
-  );
-  missions.forEach(([name, boss, waves], i) =>
+const chapters = [
+  ["Pacific Strike", "Master the guns, missiles and EMP."],
+  ["Breakwater", "Crossing interceptors attack the flanks."],
+  ["Scorched Earth", "Dodge the marked lanes before the orbital beams fire."],
+  ["Endgame", "Paired orbital strikes and overlapping boss attacks."],
+];
+function map(page = Math.floor(stage / 5)) {
+  const [title, brief] = chapters[page];
+  const back = panel(title, brief);
+  const tabs = document.createElement("div");
+  tabs.className = "chapters";
+  chapters.forEach((_, i) => {
+    const tab = document.createElement("button");
+    tab.textContent = number(i * 5) + "–" + number(i * 5 + 4);
+    tab.setAttribute("aria-pressed", i === page);
+    tab.onclick = () => map(i);
+    tabs.append(tab);
+  });
+  dialog.append(tabs);
+  for (let i = page * 5; i < page * 5 + 5; i++) {
+    const [name, boss, waves] = missions[i];
+    const awards = save.medals[i];
     button(
-      "0" + (i + 1) + " / " + name,
+      number(i) + " / " + name,
       i <= save.cleared
         ? () => {
             stage = i;
@@ -197,10 +223,24 @@ function map() {
             dialog.close();
           }
         : null,
-      i < save.cleared ? "✓" : i > save.cleared ? "Locked" : "Open",
-      waves + " waves · " + boss + " · Best " + save.best[i],
-    ),
-  );
+      i > save.cleared
+        ? "Locked"
+        : i === save.cleared
+          ? "Open"
+          : (awards & 1 ? "★" : "☆") +
+            (awards & 2 ? "★" : "☆") +
+            (awards & 4 ? "★" : "☆"),
+      waves +
+        " waves · " +
+        boss +
+        " · " +
+        save.best[i].toLocaleString() +
+        " pts",
+    );
+  }
+  const legend = document.createElement("p");
+  legend.textContent = "★ Clear   ·   ★ No hits   ·   ★ Warzone";
+  dialog.append(legend);
   back();
 }
 function purchase(cost, apply, refresh) {
@@ -218,13 +258,14 @@ function shop() {
   );
   systems.forEach((name, i) => {
     let rank = save.tech[i],
-      price = [90, 180, 300][rank];
+      price = (i === 4 ? [320, 550, 850] : [90, 180, 300])[rank];
     const stats = (r) =>
       [
         150 - 16 * r + " ms base cycle",
         5 + r + " hull",
         105 + 55 * r + " pickup radius",
         14 - 2 * r + "s recharge",
+        ["Offline", "2 drones", "Rapid fire", "Max fire rate"][r],
       ][i];
     const detail =
       stats(rank) +
@@ -324,14 +365,14 @@ $("#log").onclick = () => {
     save.yards.toLocaleString() +
       " yards flown · " +
       save.cleared +
-      " / 5 sectors cleared",
+      " / 20 sectors cleared",
   );
   missions.forEach(([name], i) => button(name, null, String(save.best[i])));
   if (save.legacy) button("Original arcade best", null, String(save.legacy));
   back();
 };
 $("#wallet").onclick = $("#tech").onclick = shop;
-$("#map").onclick = $("#route").onclick = map;
+$("#map").onclick = $("#route").onclick = () => map();
 $("#locker").onclick = () => locker();
 $("#options").onclick = options;
 hub();
@@ -418,11 +459,14 @@ const credit = new Image(),
   destroyer = new Image();
 credit.src = "credit.svg";
 destroyer.src = "destroyer.webp";
-const maps = ["sea", "ice"].map((file) => {
+const maps = new Map();
+function terrainImage(file) {
+  if (maps.has(file)) return maps.get(file);
   let image = new Image();
   image.src = file + ".webp";
+  maps.set(file, image);
   return image;
-});
+}
 async function launch() {
   if (flight) return;
   if (window.AudioContext) {
@@ -430,12 +474,13 @@ async function launch() {
     audio.ctx.resume();
   }
   const selected = stage;
-  const image = maps[missions[selected][3] === "ice" ? 1 : 0];
+  const image = terrainImage(missions[selected][3]);
   try {
     await Promise.all([
       image.decode(),
       jet.decode(),
       fleet.decode(),
+      commandFleet.decode(),
       credit.decode(),
       destroyer.decode(),
     ]);
@@ -457,12 +502,7 @@ async function launch() {
   shipShade = sprite(ship, 288, 288, "brightness(0) blur(8px)");
   dialog.close();
   $("#sector").textContent =
-    "0" +
-    (stage + 1) +
-    "  /  " +
-    missions[stage][0] +
-    "  ·  " +
-    skins[save.skin];
+    number(stage) + "  /  " + missions[stage][0] + "  ·  " + skins[save.skin];
   $("main").hidden = true;
   $("section").hidden = false;
   resetInput();
@@ -497,6 +537,7 @@ function finish(win) {
   save.best[stage] = Math.max(save.best[stage], f.score);
   save.coins += pay.total;
   save.yards += Math.round(f.t * 180);
+  if (win) save.medals[stage] |= 1 | (f.hits ? 0 : 2) | (f.warzone ? 4 : 0);
   if (win) save.cleared = Math.max(save.cleared, stage + 1);
   persist();
   hub();
@@ -504,7 +545,7 @@ function finish(win) {
   sound(win ? "clear" : "loss");
   panel(
     win
-      ? stage === 4
+      ? stage === missions.length - 1
         ? "Campaign clear"
         : "Sector clear"
       : f.hp
@@ -530,7 +571,7 @@ function finish(win) {
       ". " +
       (win && stage === 4 ? " Gold finish available in your locker." : ""),
   );
-  if (win && stage < 4)
+  if (win && stage < missions.length - 1)
     button(
       "Next · " + missions[stage + 1][0],
       () => {
@@ -561,6 +602,7 @@ function frame(now) {
     }
     adaptFrame(now - last);
     audio?.thrust(flight);
+    audio?.intensity(flight);
     draw(flight);
     if (flight.done) {
       const f = flight;
@@ -623,12 +665,19 @@ function ring(x, y, r, color, width = 2) {
 }
 const fleet = new Image();
 fleet.src = "fleet.webp";
+const commandFleet = new Image();
+commandFleet.src = "command.webp";
+const bossArt = [2, 3, 2, 3, 2, 4, 6, 5, 6, 4, 3, 5, 2, 6, 4, 6, 5, 6, 2, 7];
 // Source rectangles exclude adjacent silhouettes in the transparent atlas.
 const frames = [
   [18, 17, 592, 550],
   [632, 18, 611, 540],
   [17, 582, 592, 650],
   [609, 606, 644, 622],
+  [8, 39, 611, 524],
+  [639, 22, 610, 566],
+  [7, 660, 611, 529],
+  [628, 636, 626, 605],
 ];
 let planes;
 function prepareFleet() {
@@ -638,7 +687,17 @@ function prepareFleet() {
     image.height = Math.round((image.width * h) / w);
     const ctx = image.getContext("2d");
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(fleet, x, y, w, h, 0, 0, image.width, image.height);
+    ctx.drawImage(
+      i >= 4 ? commandFleet : fleet,
+      x,
+      y,
+      w,
+      h,
+      0,
+      0,
+      image.width,
+      image.height,
+    );
     return {
       image,
       shade: sprite(
@@ -676,9 +735,9 @@ function exhaust(x, y, length, hot) {
   c.restore();
 }
 function enemy(e, f) {
-  let kind = e.big ? 2 + (stage % 2) : e.heavy ? 1 : 0;
+  let kind = e.big ? bossArt[stage] : e.heavy ? 1 : 0;
   let { image, shade } = planes[kind];
-  const w = e.big ? 184 : e.heavy ? 78 : 61,
+  const w = e.big ? 184 : e.heavy ? 78 : e.interceptor ? 51 : 61,
     h = (w * image.height) / image.width;
   c.save();
   c.translate(e.x, e.y);
@@ -695,17 +754,22 @@ function enemy(e, f) {
     [-0.14, 0.14],
     [-0.22, -0.13, 0, 0.13, 0.22],
     [-0.24, -0.13, 0.13, 0.24],
+    [-0.126, 0.126],
+    [-0.075, 0.075],
+    [-0.085, 0.085],
+    [],
   ][kind];
   for (let dx of jets) exhaust(w * dx, -h * 0.41, e.big ? -22 : -11, true);
   c.drawImage(image, -w / 2, -h / 2, w, h);
+  if (e.interceptor) glow(0, 0, 13, "#fff", "#ff28b2");
   if (e.big) {
     const hot = e.hp < e.max / 2;
     glow(
       0,
-      -h * (kind === 2 ? 0.28 : 0.23),
+      -h * (kind === 7 ? 0.093 : kind === 2 ? 0.28 : 0.23),
       24 + 7 * sin(f.t * 8),
       "#fff",
-      hot ? "#ff4514ed" : "#ffbd5766",
+      kind === 7 ? "#c951ffdd" : hot ? "#ff4514ed" : "#ffbd5766",
     );
   }
   c.restore();
@@ -842,7 +906,13 @@ function draw(f) {
   box(0, 0, 480, 800, "#00132217");
   for (let i = 1; i <= 42; i++) {
     const h = (i * 143 + f.t * (128 + i)) % 800;
-    box((i * 73) % 480, h, 1, stage % 2 ? 5 : 2, "#ffffff66");
+    box(
+      (i * 73) % 480,
+      h,
+      1,
+      missions[stage][3] === "ice" ? 5 : 2,
+      "#ffffff66",
+    );
   }
   for (const e of f.enemies) if (e.naval) drawShip(e, f.t);
   for (let b of f.blasts) explosion(b, f.t);
@@ -894,6 +964,11 @@ function draw(f) {
     c.save();
     c.translate(b.x, b.y);
     c.rotate(Math.atan2(b.v, b.speed || 775));
+    if (b.drone) {
+      box(-1.6, 0, 3.2, 17, "#72ff97");
+      c.restore();
+      continue;
+    }
     if (b.rail) {
       glow(0, 0, 22, "#ffffff", "#ac70ff");
       box(-4, 0, 8, 78, "#9742ff88");
@@ -914,6 +989,37 @@ function draw(f) {
     box(-1.8, 0, 3.6, 34, g);
     glow(0, 3, 8, "#fff", "#4afaff88");
     c.restore();
+  }
+  for (const b of f.beams) {
+    const hot = b.delay <= 0;
+    c.save();
+    c.globalAlpha = hot ? 1 : 0.62 + 0.25 * sin(f.t * 18);
+    box(b.x - 25, 64, 50, 736, hot ? "#fe73f3a8" : "#d02a594a");
+    for (const dir of [-1, 1])
+      box(b.x + dir * 25 - 1, 64, 2, 736, hot ? "white" : "#ff5e89");
+    if (hot) {
+      box(b.x - 7, 64, 14, 736, "white");
+    } else {
+      for (let i = 0; i < 10; i++) {
+        const y = 65 + ((i * 80 + f.t * 160) % 735);
+        box(b.x - 2, y, 4, 15, "#ff88a0");
+      }
+      label("MOVE", b.x, 133, 13);
+    }
+    c.restore();
+  }
+  if (f.escort) {
+    for (let side of [-1, 1]) {
+      const x = clamp(f.x + side * 46, 12, 468),
+        y = f.y + 21 + sin(f.t * 5 + side) * 3;
+      c.save();
+      c.globalAlpha = f.cloak > 0 ? 0.34 : 1;
+      c.translate(x, y);
+      c.rotate(f.bank * 0.24);
+      exhaust(0, 10, 9, false);
+      c.drawImage(ship, -13, -13, 26, 26);
+      c.restore();
+    }
   }
   for (const m of f.missiles) drawMissile(m);
   c.save();
@@ -992,7 +1098,16 @@ function draw(f) {
   if (f.boss) {
     box(0, 64, 480, 24, "#001525");
     box(0, 64, 480 * Math.max(0, f.boss.hp / f.boss.max), 24, "#cd2444");
-    label(name + (f.boss.hp < f.boss.max / 2 ? " / OVERDRIVE" : ""), 240, 81);
+    label(
+      name +
+        (stage === 19 && f.boss.hp < f.boss.max / 3
+          ? " / LAST STAND"
+          : f.boss.hp < f.boss.max / 2
+            ? " / OVERDRIVE"
+            : ""),
+      240,
+      81,
+    );
   } else if (f.t < 1.1 || f.t > f.arrival - 2) {
     box(90, 104, 300, 38, "#001523db");
     label(
