@@ -1,0 +1,63 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { Flight, missions } = require("./flight");
+for (let stage = 0; stage < missions.length; stage++) {
+  test(missions[stage][0] + " can be cleared with stock equipment", () => {
+    const f = new Flight(stage, [0, 0, 0, 0]);
+    let aim = 240;
+    for (let frame = 0; frame < 120 * 120 && !f.done; frame++) {
+      if (frame % 18 === 0) {
+        let enemy = f.boss || f.enemies.find((e) => e.y > 0 && e.y < 590);
+        if (enemy) aim = enemy.x;
+        if (f.red.some((b) => Math.hypot(b.x - f.x, b.y - f.y) < 85)) f.emp();
+      }
+      f.tick(1 / 120, 0, 0, { x: aim, y: 680 });
+    }
+    console.log({
+      stage,
+      hp: f.hp,
+      coins: f.coins,
+      time: Math.round(f.t),
+      kills: f.kills,
+    });
+    assert.equal(f.won, true);
+    assert.equal(f.wave, f.count);
+    assert.ok(f.coins > 0);
+  });
+}
+test("stationary pilots can lose and cannot keep collecting", () => {
+  let f = new Flight(4, [0, 0, 0, 0]);
+  for (let i = 0; i < 14400; i++) f.tick(1 / 120);
+  assert.equal(f.hp, 0);
+  let t = f.t;
+  f.tick(1 / 120);
+  assert.equal(f.t, t);
+});
+test("pulse clears bullets once and obeys upgraded cooldown", () => {
+  const f = new Flight(0, [0, 0, 0, 3]);
+  f.red.push({});
+  f.emp();
+  assert.equal(f.red.length, 0);
+  assert.equal(f.pulse, 8);
+  f.red.push({});
+  f.emp();
+  assert.equal(f.red.length, 1);
+});
+test("magnet collects once and repairs cannot exceed hull limit", () => {
+  const f = new Flight(0, [0, 2, 3, 0]);
+  f.wave = f.count; // Isolate these pickups from enemy drops.
+  f.drops.push(
+    { x: 40, y: 655, type: "coin", value: 10 },
+    { x: 240, y: 655, type: "repair" },
+  );
+  for (let i = 0; i < 120; i++) f.tick(1 / 120);
+  assert.equal(f.hp, 7);
+  assert.equal(f.coins, 10);
+  assert.equal(f.drops.length, 0);
+});
+test("a diagonal input stays in bounds", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  for (let i = 0; i < 240; i++) f.tick(1 / 120, 1, -1);
+  assert.equal(f.x, 455);
+  assert.ok(f.y >= 112);
+});
