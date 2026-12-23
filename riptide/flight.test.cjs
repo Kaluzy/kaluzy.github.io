@@ -61,3 +61,20 @@ test("a diagonal input stays in bounds", () => {
   assert.equal(f.x, 455);
   assert.ok(f.y >= 112);
 });
+test("seekers split across targets and rearm after six seconds", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  f.enemies = [
+    { x: 90, y: 190, r: 20, hp: 2 },
+    { x: 390, y: 190, r: 20, hp: 2 },
+  ];
+  f.rearm = 0;
+  f.seekers(1 / 120);
+  assert.equal(f.missiles.length, 2);
+  assert.notEqual(f.missiles[0].target, f.missiles[1].target);
+  for (let i = 0; i < 240; i++) f.seekers(1 / 120);
+  assert.ok(f.enemies.every((e) => e.hp <= 0));
+  assert.equal(f.missiles.length, 0);
+  f.enemies[0].hp = 2;
+  for (let i = 0; i < 481; i++) f.seekers(1 / 120);
+  assert.equal(f.missiles.length, 2);
+});

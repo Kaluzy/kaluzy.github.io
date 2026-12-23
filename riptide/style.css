@@ -23,8 +23,9 @@ main {
 }
 main {
   background:
-    linear-gradient(90deg, #001320ed, transparent 77%),
-    linear-gradient(#0013238c, transparent 24%, transparent 60%, #001320e8);
+    linear-gradient(90deg, #001321b0, transparent 58%),
+    linear-gradient(#0013238c, transparent 24%, transparent 60%, #001320f5),
+    url(sortie.webp) 70% center/cover;
 }
 header,
 nav {
@@ -89,12 +90,12 @@ button:focus-visible {
 article {
   position: absolute;
   top: 48%;
-  left: 8%;
+  left: 5%;
   transform: translateY(-50%);
   z-index: 1;
 }
 h1 {
-  font: italic 1000 min(11vw, 20vh) / 0.94 Arial;
+  font: italic 1000 min(9.6vw, 18vh) / 0.94 Arial;
   letter-spacing: -0.065em;
   margin: 15px 0 8px -1%;
   text-shadow: 0 8px 25px #00192870;
@@ -134,53 +135,6 @@ small {
 }
 .primary:hover:enabled {
   background: #ffab54;
-}
-#hero {
-  position: absolute;
-  width: min(40vw, 61vh);
-  aspect-ratio: 1;
-  right: 8%;
-  top: 48%;
-  transform: translateY(-50%);
-  border: 1px solid #bffbff44;
-  border-radius: 50%;
-  outline: 1px dashed #efffff45;
-  outline-offset: 18px;
-}
-#hero img {
-  position: absolute;
-  width: 100%;
-  transform: rotate(26deg);
-  animation: fly 5s ease-in-out infinite;
-}
-#airframe {
-  position: absolute;
-  right: 0;
-  bottom: 2%;
-  text-shadow: 1px 1px 5px black;
-  color: white;
-}
-@keyframes fly {
-  50% {
-    translate: 0 -12px;
-  }
-}
-#hero:before,
-#hero:after {
-  content: "";
-  position: absolute;
-  top: 84%;
-  left: 23%;
-  width: 4%;
-  height: 85%;
-  transform: rotate(26deg);
-  transform-origin: top;
-  background: linear-gradient(white, cyan 5%, #63dcff66 20%, transparent);
-  filter: blur(5px);
-}
-#hero:after {
-  left: 38%;
-  top: 91%;
 }
 section {
   position: absolute;
@@ -273,20 +227,16 @@ p {
 }
 @media (max-aspect-ratio: 1/1) {
   main {
-    background: linear-gradient(#001525bd, transparent 40%, #001322ec 85%);
+    background:
+      linear-gradient(#00121f88, transparent 17%, transparent 37%, #031522 56%),
+      url(sortie.webp) 95% 4vh / auto min(52vh, 86vw) no-repeat,
+      #031522;
   }
-  #hero {
-    width: min(64vw, 31dvh);
-    top: 30%;
-    right: 50%;
-    transform: translate(50%, -50%);
-  }
-  #airframe,
   header span {
     display: none;
   }
   article {
-    top: 68%;
+    top: 67%;
     left: 0;
     width: 100%;
     text-align: center;
@@ -341,21 +291,12 @@ p {
     font-size: 15vh;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #hero img {
-    animation: none;
-  }
-}
 #pause i {
   display: inline-block;
   width: 13px;
   height: 16px;
   border-inline: 4px solid white;
   vertical-align: middle;
-}
-#airframe {
-  right: -4%;
-  bottom: -6%;
 }
 nav svg {
   width: 19px;
@@ -375,5 +316,112 @@ nav svg {
   nav svg {
     width: 14px;
     margin-right: 4px;
+  }
+}
+#airframe {
+  display: block;
+  font-size: 10px;
+  margin-top: 5px;
+  letter-spacing: 1px;
+}
+nav {
+  align-items: flex-start;
+}
+nav button {
+  font-weight: 700;
+}
+nav svg {
+  stroke: #ff954d;
+}
+h1 {
+  background: linear-gradient(#fff 25%, #e2ebef 66%, #92aebe);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 5px 12px #00131e99);
+}
+.primary {
+  background: linear-gradient(115deg, #ffb15e, #ff711f 70%);
+  font-weight: 900;
+}
+dialog {
+  background: linear-gradient(125deg, #112936, #05141e 65%);
+  border-radius: 4px;
+}
+dialog button {
+  border-radius: 2px;
+  background: #ffffff06;
+  border-color: #e2eeff26;
+}
+#emp {
+  background: #031728cf;
+  border-color: #a4efff;
+  box-shadow:
+    0 0 0 4px #03172888,
+    inset 0 0 14px #61dfff66;
+  color: white;
+}
+@media (max-aspect-ratio: 1/1) {
+  #airframe {
+    display: none;
+  }
+  main::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#031522 3%, transparent 17%);
+  }
+  h1 {
+    font-size: min(20vw, 10vh);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  main {
+    background:
+      linear-gradient(#00121f88, transparent 19%, transparent 66%, #031522 99%),
+      url(sortie.webp) 95% 0 / auto 100% no-repeat,
+      #031522;
+    background-size:
+      100% min(56dvh, 95vw),
+      auto min(56dvh, 95vw);
+    background-repeat: no-repeat;
+    background-position:
+      center top,
+      95% top;
+  }
+  main::before {
+    display: none;
+  }
+}
+#sector,
+#weapons {
+  display: none;
+}
+@media (max-aspect-ratio: 1/2) {
+  #sector,
+  #weapons {
+    display: flex;
+    position: absolute;
+    align-items: center;
+    left: 5%;
+    gap: 12px;
+    font: 700 11px Arial;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  #sector {
+    bottom: 100%;
+    height: calc(50dvh - 83.33vw);
+    color: #d1edff;
+  }
+  #weapons {
+    top: 100%;
+    height: calc(50dvh - 83.33vw);
+    color: #a3efef;
+  }
+  #emp {
+    top: calc(100% + 25dvh - 41.67vw);
+    transform: translateY(-50%);
+    right: 6%;
   }
 }

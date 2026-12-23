@@ -3,7 +3,12 @@ const dialog = $("dialog"),
   canvas = $("canvas"),
   c = canvas.getContext("2d"),
   jet = $("#hero img");
-c.scale(2, 2);
+const resolution = Math.min(3, Math.max(2, window.devicePixelRatio));
+canvas.width = 480 * resolution;
+canvas.height = 800 * resolution;
+c.scale(resolution, resolution);
+c.imageSmoothingQuality = "high";
+let shipShade;
 const skins = ["Solar", "Lagoon", "Orchid", "Venom", "Crimson", "Gold"];
 const filters = [
   "none",
@@ -216,7 +221,7 @@ function locker(preview = save.skin) {
 function options() {
   const back = panel(
     "Options",
-    "Drag anywhere to steer or use WASD / arrow keys. Auto-fire is always on. Space or Pulse clears bullets and damages enemies. P pauses. Cyan arrows upgrade guns for this run. Green crosses repair the hull.",
+    "Drag anywhere to steer or use WASD / arrow keys. Twin seekers lock on automatically every six seconds. Guns fire continuously. Space or Pulse clears bullets and damages enemies. P pauses. Cyan arrows upgrade guns for this run. Green crosses repair the hull.",
     paused ? pauseMenu : () => dialog.close(),
   );
   button(
@@ -347,15 +352,31 @@ async function launch() {
   const selected = stage;
   const image = maps[missions[selected][3] === "ice" ? 1 : 0];
   try {
-    await Promise.all([image.decode(), jet.decode()]);
+    await Promise.all([image.decode(), jet.decode(), fleet.decode()]);
   } catch {
     $("#notice").textContent = "Aircraft or map unavailable. Reload to retry.";
     return;
   }
   if (flight || selected !== stage) return;
   terrain = sprite(image, 960, 1600, missions[stage][4]);
-  ship = sprite(jet, 160, 160, filters[save.skin]);
+  const water = terrain.getContext("2d");
+  const edge = water.createLinearGradient(0, 1360, 0, 1600);
+  edge.addColorStop(0, "#000");
+  edge.addColorStop(1, "transparent");
+  water.globalCompositeOperation = "destination-in";
+  water.fillStyle = edge;
+  water.fillRect(0, 0, 960, 1600);
+  planes ??= prepareFleet();
+  ship = sprite(jet, 288, 288, filters[save.skin]);
+  shipShade = sprite(ship, 288, 288, "brightness(0) blur(8px)");
   dialog.close();
+  $("#sector").textContent =
+    "0" +
+    (stage + 1) +
+    "  /  " +
+    missions[stage][0] +
+    "  ·  " +
+    skins[save.skin];
   $("main").hidden = true;
   $("section").hidden = false;
   resetInput();
@@ -475,7 +496,7 @@ function box(x, y, w, h, color) {
 }
 function label(s, x, y, size = 16, color = "white") {
   c.fillStyle = color;
-  c.font = "bold " + size + "px monospace";
+  c.font = "bold " + size + "px Arial";
   c.textAlign = "center";
   c.fillText(s, x, y);
 }
@@ -492,100 +513,241 @@ function ring(x, y, r, color, width = 2) {
   c.arc(x, y, r, 0, 7);
   c.stroke();
 }
-function enemy(e) {
+const fleet = new Image();
+fleet.src = "fleet.webp";
+// Source rectangles exclude adjacent silhouettes in the transparent atlas.
+const frames = [
+  [18, 17, 592, 550],
+  [632, 18, 611, 540],
+  [17, 582, 592, 650],
+  [609, 606, 644, 622],
+];
+let planes;
+function prepareFleet() {
+  return frames.map(([x, y, w, h], i) => {
+    const image = document.createElement("canvas");
+    image.width = i < 2 ? 208 : 512;
+    image.height = Math.round((image.width * h) / w);
+    const ctx = image.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(fleet, x, y, w, h, 0, 0, image.width, image.height);
+    return {
+      image,
+      shade: sprite(
+        image,
+        image.width,
+        image.height,
+        "brightness(0) blur(5px)",
+      ),
+    };
+  });
+}
+function glow(x, y, r, core, color) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, core);
+  g.addColorStop(0.33, color);
+  g.addColorStop(1, "transparent");
+  orb(x, y, r, g);
+}
+function exhaust(x, y, length, hot) {
+  c.save();
+  c.translate(x, y);
+  c.scale(1, length / 10);
+  glow(0, 6, 11, "#ffffff", hot ? "#ff7122cc" : "#17b9ffce");
+  c.restore();
+}
+function enemy(e, f) {
+  let kind = e.big ? 2 + (stage % 2) : e.heavy ? 1 : 0;
+  let { image, shade } = planes[kind];
+  const w = e.big ? 184 : e.heavy ? 78 : 61,
+    h = (w * image.height) / image.width;
   c.save();
   c.translate(e.x, e.y);
-  c.scale(e.r / 24, e.r / 24);
-  const metal = c.createLinearGradient(-28, 0, 28, 0);
-  ["#161d2c", "#8892a1", "#222737", "#bec6cf", "#171b2b"].forEach((color, i) =>
-    metal.addColorStop(i / 4, color),
+  c.rotate(
+    e.big
+      ? 0.028 * sin(f.t)
+      : -0.115 * cos(f.t * 2 + (e.pattern === 1 ? 0 : e.base)),
   );
-  function plate(points, paint) {
+  c.globalAlpha = 0.42;
+  c.drawImage(shade, 9 - w / 2, 21 - h / 2, w, h);
+  c.globalAlpha = 1;
+  const jets = [
+    [-0.073, 0.073],
+    [-0.14, 0.14],
+    [-0.22, -0.13, 0, 0.13, 0.22],
+    [-0.24, -0.13, 0.13, 0.24],
+  ][kind];
+  for (let dx of jets) exhaust(w * dx, -h * 0.41, e.big ? -22 : -11, true);
+  c.drawImage(image, -w / 2, -h / 2, w, h);
+  if (e.big) {
+    const hot = e.hp < e.max / 2;
+    glow(
+      0,
+      -h * (kind === 2 ? 0.28 : 0.23),
+      24 + 7 * sin(f.t * 8),
+      "#fff",
+      hot ? "#ff4514ed" : "#ffbd5766",
+    );
+  }
+  c.restore();
+}
+function drawMissile(m) {
+  c.save();
+  c.lineCap = "round";
+  for (let i = 1; i < m.trail.length; i++) {
+    c.strokeStyle = "rgba(239,248,255," + (0.68 * i) / m.trail.length + ")";
+    c.lineWidth = 1 + 6 * (1 - i / m.trail.length);
     c.beginPath();
-    for (let i = 0; i < points.length; i += 2)
-      c.lineTo(points[i], points[i + 1]);
-    c.closePath();
-    c.fillStyle = paint;
-    c.fill();
-    c.strokeStyle = "#101724";
-    c.lineWidth = 1;
+    c.moveTo(...m.trail[i - 1]);
+    c.lineTo(...m.trail[i]);
     c.stroke();
   }
-  for (let s of [-1, 1]) {
-    c.save();
-    c.scale(s, 1);
-    box(10, -27, 4, 14, "#ff803f");
-    plate([0, 13, 11, -18, 24, -11, 31, -21, 27, 3, 8, 14], metal);
-    plate([7, 6, 18, -10, 26, -4, 18, -2, 6, 12], "#ef432c");
-    if (e.big || e.heavy) {
-      box(17, -14, 6, 25, "#1d2331");
-      box(18, 5, 4, 8, "#ff4731");
-      if (e.big) {
-        plate([20, 0, 32, -21, 38, -19, 35, 6, 23, 16], metal);
-        orb(30, 0, 3, "orange");
-      }
-    }
-    c.restore();
+  c.translate(m.x, m.y);
+  c.rotate(Math.atan2(m.vy, m.vx) + PI / 2);
+  exhaust(0, 6, 15, true);
+  box(-2, -8, 4, 15, "white");
+  box(-2, -9, 4, 4, "#ff631f");
+  c.restore();
+  c.save();
+  c.translate(m.target.x, m.target.y);
+  c.rotate(m.age * 2);
+  c.strokeStyle = "#ffe592";
+  c.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) {
+    c.rotate(PI / 2);
+    c.beginPath();
+    c.arc(0, 0, m.target.r + 9, 0, 0.9);
+    c.stroke();
   }
-  plate([0, 24, -9, 0, -6, -18, 6, -18, 9, 0], metal);
-  orb(0, 1, 6, "#180d24");
-  orb(0, 1, 4, e.big && e.hp < e.max / 2 ? "#f29aff" : "#ff4526");
-  orb(0, 2, 2, "#fff6bd");
+  c.restore();
+}
+function explosion(b, t) {
+  const k = (t - b.t) / 0.75;
+  c.save();
+  c.globalAlpha = (1 - k) ** 2;
+  for (let i = 0; i < 8; i++) {
+    let r = b.r * (0.15 + 1.65 * k);
+    glow(
+      b.x + r * cos(i * 2.4),
+      b.y + r * sin(i * 2.4) + k * 32,
+      b.r * (0.65 + k),
+      "#171b23",
+      "#40342fa8",
+    );
+  }
+  c.globalAlpha = Math.max(0, 1 - k * 2);
+  glow(b.x, b.y, b.r * (1.6 + 2 * k), "#ffffdc", "#ff6708");
+  ring(b.x, b.y, b.r * (0.5 + k * 4), "#ffdc98", 1.5);
   c.restore();
 }
 function draw(f) {
-  const offset = ((f.t * 83) % 1600) - 800;
-  for (let j = -1; j <= 1; j++) {
-    c.save();
-    c.translate(0, offset + j * 800 + (j ? 800 : 0));
-    if (j) c.scale(1, -1);
-    c.drawImage(terrain, 0, 0, 480, 801);
-    c.restore();
-  }
-  box(0, 0, 480, 800, "#00132255");
+  // Feather overlapping passes to avoid a mirrored shoreline at the seam.
+  const offset = (f.t * 83) % 680;
+  c.drawImage(terrain, 0, offset + 680, 480, 800);
+  c.drawImage(terrain, 0, offset, 480, 800);
+  c.drawImage(terrain, 0, offset - 680, 480, 800);
+  box(0, 0, 480, 800, "#00132217");
   for (let i = 1; i <= 42; i++) {
     const h = (i * 143 + f.t * (128 + i)) % 800;
     box((i * 73) % 480, h, 1, stage % 2 ? 5 : 2, "#ffffff66");
   }
-  for (let e of f.enemies) enemy(e);
+  for (let b of f.blasts) explosion(b, f.t);
+  for (let e of f.enemies) enemy(e, f);
   for (let d of f.drops) {
     if (d.type === "coin") {
-      orb(d.x, d.y, 13, "#704013");
-      orb(d.x, d.y, 11, "#ffb521");
-      ring(d.x, d.y, 10, "#fff39b");
-      label(d.value, d.x, d.y + 4, 12, "#5b3209");
+      const metal = c.createLinearGradient(
+        d.x - 10,
+        d.y - 10,
+        d.x + 9,
+        d.y + 10,
+      );
+      metal.addColorStop(0, "#fffbce");
+      metal.addColorStop(0.32, "#ffca3f");
+      metal.addColorStop(0.65, "#e18608");
+      metal.addColorStop(1, "#fff09d");
+      glow(d.x, d.y, 25, "#ffe67e", "#ffae2366");
+      orb(d.x, d.y + 2, 13, "#593113");
+      orb(d.x, d.y, 12, metal);
+      ring(d.x, d.y, 11, "#fff598", 1.5);
+      label(d.value, d.x, d.y + 4, 12, "#4a2604");
+      glow(
+        d.x + 9 * cos(f.t * 5),
+        d.y + 9 * sin(f.t * 5),
+        6,
+        "white",
+        "#fff7abcc",
+      );
     } else {
-      orb(d.x, d.y, 17, d.type === "repair" ? "#44ffbd" : "#6cffff");
-      label(d.type === "repair" ? "+" : "↑", d.x, d.y + 7, 23, "#001934");
+      const color = d.type === "repair" ? "#55ffb1" : "#74eeff";
+      glow(d.x, d.y, 28, color, color + "66");
+      orb(d.x, d.y, 16, "#061b29");
+      ring(d.x, d.y, 15, color);
+      label(d.type === "repair" ? "+" : "↑", d.x, d.y + 7, 22, color);
     }
   }
-  c.shadowBlur = 12;
-  c.shadowColor = "cyan";
-  for (let b of f.shots) box(b.x - 2, b.y, 4, 20, "#aaffff");
+  for (const b of f.shots) {
+    c.save();
+    c.translate(b.x, b.y);
+    c.rotate(Math.atan2(b.v, 775));
+    const g = c.createLinearGradient(0, 0, 0, 34);
+    g.addColorStop(0, "white");
+    g.addColorStop(0.23, "#74edff");
+    g.addColorStop(1, "#12cdff00");
+    box(-1.8, 0, 3.6, 34, g);
+    glow(0, 3, 8, "#fff", "#4afaff88");
+    c.restore();
+  }
+  for (const m of f.missiles) drawMissile(m);
   c.save();
   c.translate(f.x, f.y);
   c.rotate(f.vx * 0.00038);
   c.scale(1 - Math.abs(f.vx) * 0.00036, 1);
-  for (let i of [-1, 1]) box(i * 6 - 2, 22, 4, 14 + 5 * sin(f.t * 60), "cyan");
-  c.drawImage(ship, -36, -36, 72, 72);
-  if (f.immune > 0) ring(0, 0, 37, "#65feff", 2 + sin(f.t * 17));
+  c.globalAlpha = 0.36;
+  c.drawImage(shipShade, -29, -13, 86, 86);
+  c.globalAlpha = 1;
+  for (let i of [-1, 1]) {
+    exhaust(i * 7.3, 36, 26 + 4 * sin(f.t * 57), false);
+    if (f.fire < 0.034) glow(i * 10, -25, 13, "#fff", "#5dfaff88");
+  }
+  c.drawImage(ship, -43, -43, 86, 86);
+  if (f.immune > 0) {
+    const shield = c.createRadialGradient(0, 0, 24, 0, 0, 46);
+    shield.addColorStop(0, "#45cfff00");
+    shield.addColorStop(1, "#9ae9ff88");
+    orb(0, 0, 46, shield);
+    ring(0, 0, 46, "#bafaff");
+  }
   c.restore();
   if (f.ring > 0) ring(f.x, f.y, (0.65 - f.ring) * 1450, "#a3ffff", 5);
-  c.shadowColor = "red";
   for (let b of f.red) {
-    orb(b.x, b.y, 8, "#ff1743");
-    orb(b.x, b.y, 4, "#fffad2");
+    glow(b.x, b.y, 16, "white", "#ff1717");
+    orb(b.x, b.y, 5, "#fff0a4");
   }
-  c.shadowBlur = 0;
   for (let p of f.particles) {
-    let r = p.life * 12;
-    box(p.x, p.y, r, r, p.color);
+    c.strokeStyle = p.color;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(p.x, p.y);
+    c.lineTo(p.x + p.v * p.life * 0.13, p.y + p.w * p.life * 0.13);
+    c.stroke();
   }
-  box(0, 0, 480, 64, "#031728ee");
+  const hud = c.createLinearGradient(0, 0, 0, 92);
+  hud.addColorStop(0, "#00101bf9");
+  hud.addColorStop(0.62, "#021723df");
+  hud.addColorStop(1, "#00111b00");
+  box(0, 0, 480, 92, hud);
   let w = 120 / f.max;
   for (let i = 0; i < f.max; i++)
     box(14 + i * w, 15, w - 3, 10, i < f.hp ? "#58ffdb" : "#456");
-  label("GUN " + f.gun + " / 3", 68, 48, 14);
+  label(
+    "MK " +
+      f.gun +
+      "  /  " +
+      (f.rearm > 0 ? "MSL " + Math.ceil(f.rearm) + "s" : "ARMED"),
+    73,
+    48,
+    14,
+  );
   label(String(f.score).padStart(6, "0"), 230, 29, 23);
   label(Math.floor(f.t * 180) + " YD", 230, 49, 13, "#bce7ee");
   label("◉ " + f.coins, 365, 28, 19, "#ffda76");
@@ -596,7 +758,7 @@ function draw(f) {
     box(0, 64, 480, 24, "#001525");
     box(0, 64, 480 * Math.max(0, f.boss.hp / f.boss.max), 24, "#cd2444");
     label(name + (f.boss.hp < f.boss.max / 2 ? " / OVERDRIVE" : ""), 240, 81);
-  } else if (f.t < 2 || f.t > f.arrival - 2) {
+  } else if (f.t < 1.1 || f.t > f.arrival - 2) {
     box(90, 104, 300, 38, "#001523db");
     label(
       f.t < 2 ? missions[stage][0].toUpperCase() : name + " INBOUND",
@@ -605,9 +767,14 @@ function draw(f) {
       18,
     );
   }
-  if (stage === 0 && f.t < 4)
-    label("DRAG OR WASD  /  SPACE FOR PULSE", 240, 767, 15);
+  if (stage === 0 && f.t < 4) label("DRAG OR WASD  /  AUTO FIRE", 230, 780, 14);
+  const status =
+    "Seekers   /   " +
+    (f.rearm > 0 ? "Rearming " + Math.ceil(f.rearm) + "s" : "Ready");
+  const weapons = $("#weapons");
+  if (weapons.textContent !== status) weapons.textContent = status;
   const pulse = $("#emp");
-  pulse.textContent = f.pulse > 0 ? Math.ceil(f.pulse) + "s" : "PULSE";
+  const timer = f.pulse > 0 ? Math.ceil(f.pulse) + "s" : "PULSE";
+  if (pulse.textContent !== timer) pulse.textContent = timer;
   pulse.disabled = f.pulse > 0;
 }

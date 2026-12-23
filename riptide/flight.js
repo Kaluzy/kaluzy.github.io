@@ -31,6 +31,9 @@ class Flight {
       wave: 0,
       gun: 1,
       shots: [],
+      missiles: [],
+      rearm: 1.4,
+      blasts: [],
       red: [],
       enemies: [],
       particles: [],
@@ -39,6 +42,56 @@ class Flight {
     });
     this.count = missions[stage][2];
     this.arrival = this.count * 3.3 + 4;
+  }
+  // A fresh pair launches only when a visible target is ahead.
+  seekers(dt) {
+    this.rearm -= dt;
+    const available = (e) => e.hp > 0 && e.y > 70 && e.y < this.y - 45;
+    if (this.rearm <= 0 && this.enemies.some(available)) {
+      this.rearm = 6;
+      this.sound(220, 0.42, 0.1, 1450);
+      for (const side of [-1, 1]) {
+        const targets = this.enemies
+          .filter(available)
+          .sort((a, b) => side * (b.x - a.x));
+        this.missiles.push({
+          x: this.x + side * 25,
+          y: this.y,
+          vx: side * 265,
+          vy: -140,
+          age: 0,
+          target: targets[0],
+          trail: [],
+        });
+      }
+    }
+    for (const m of this.missiles) {
+      m.age += dt;
+      if (m.target.hp <= 0 || m.target.y > 800)
+        m.target = this.enemies.find(available);
+      if (!m.target) {
+        m.age = 3;
+        continue;
+      }
+      let d = distance(m, m.target);
+      if (d < m.target.r + 3) {
+        m.target.hp -= m.target.big ? 5 : 3;
+        this.burst(m, "#ffac45", 22);
+        this.sound(125, 0.28, 0.13, 35);
+        m.age = 3;
+        continue;
+      }
+      m.trail.push([m.x, m.y]);
+      if (m.trail.length > 32) m.trail.shift();
+      const k = 1 - Math.exp(-dt * 13);
+      if (m.age > 0.14) {
+        m.vx += (((m.target.x - m.x) * 650) / d - m.vx) * k;
+        m.vy += (((m.target.y - m.y) * 650) / d - m.vy) * k;
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+    }
+    this.missiles = this.missiles.filter((m) => m.age < 2.6);
   }
   burst(o, color, n) {
     for (let i = 0; i < n; i++) {
@@ -157,6 +210,8 @@ class Flight {
       };
       this.enemies.push(this.boss);
     }
+    this.seekers(dt);
+    this.blasts = this.blasts.filter((b) => this.t - b.t < 0.75);
     for (let b of this.shots) {
       b.y -= dt * 775;
       b.x += dt * b.v;
@@ -178,6 +233,7 @@ class Flight {
         }
       if (e.hp <= 0) {
         this.kills++;
+        this.blasts.push({ x: e.x, y: e.y, t: this.t, r: e.r });
         this.score += e.big ? 5000 : e.heavy ? 300 : 150;
         this.burst(e, "#ffa53e", 34);
         this.sound(140, 0.29, 0.13, 30);

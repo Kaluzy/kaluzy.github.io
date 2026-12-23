@@ -7,7 +7,7 @@
   />
   <meta name="theme-color" content="#021421" />
   <title>Riptide • Pacific Strike</title>
-  <link rel="stylesheet" href="style.css?v=2" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <body>
     <div id="terrain"></div>
     <main>
@@ -17,8 +17,8 @@
         >KALUZY <span>/ AIR OPS</span><button id="wallet"></button
         ><button id="options" aria-label="Options">⚙</button>
       </header>
-      <div id="hero">
-        <img src="jet.webp" alt="Viper aircraft" /><small id="airframe"></small>
+      <div id="hero" hidden>
+        <img src="jet.webp" alt="Viper aircraft" />
       </div>
       <article>
         <small>CAMPAIGN &nbsp; / &nbsp; <span id="progress"></span></small>
@@ -39,7 +39,7 @@
         ><button id="locker">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 3H20V21H4ZM9 7H15M9 10H15M8 14V17" /></svg
-          >Locker</button
+          >Locker<small id="airframe"></small></button
         ><button id="log">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 20V11H8V20ZM10 20V4H14V20ZM16 20V8H20V20Z" /></svg
@@ -48,13 +48,15 @@
       </nav>
     </main>
     <section hidden>
+      <div id="sector"></div>
+      <div id="weapons"></div>
       <canvas width="960" height="1600"></canvas>
       <button id="pause" aria-label="Pause game"><i></i></button>
       <button id="emp">PULSE</button>
     </section>
     <dialog></dialog>
     <div id="notice" role="status"></div>
-    <script src="flight.js?v=2"></script>
-    <script src="game.js?v=2"></script>
+    <script src="flight.js?v=3"></script>
+    <script src="game.js?v=3"></script>
   </body>
 </html>
