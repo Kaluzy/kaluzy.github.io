@@ -1,30 +1,41 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { Flight, missions } = require("./flight");
-for (let stage = 0; stage < missions.length; stage++) {
-  test(missions[stage][0] + " can be cleared with stock equipment", () => {
-    const f = new Flight(stage, [0, 0, 0, 0]);
-    let aim = 240;
-    for (let frame = 0; frame < 120 * 120 && !f.done; frame++) {
-      if (frame % 18 === 0) {
-        let enemy = f.boss || f.enemies.find((e) => e.y > 0 && e.y < 590);
-        if (enemy) aim = enemy.x;
-        if (f.red.some((b) => Math.hypot(b.x - f.x, b.y - f.y) < 85)) f.emp();
-      }
-      f.tick(1 / 120, 0, 0, { x: aim, y: 680 });
+for (const warzone of [false, true])
+  for (const weapon of ["cannon", "flak", "rail"])
+    for (let stage = 0; stage < missions.length; stage++) {
+      test(
+        [
+          missions[stage][0],
+          weapon,
+          warzone ? "Warzone" : "Standard",
+          "stock",
+        ].join(" "),
+        () => {
+          const f = new Flight(stage, [0, 0, 0, 0], undefined, weapon, warzone);
+          let aim = 240;
+          for (let frame = 0; frame < 120 * 120 && !f.done; frame++) {
+            if (frame % 18 === 0) {
+              let enemy = f.boss || f.enemies.find((e) => e.y > 0 && e.y < 590);
+              if (enemy) aim = enemy.x;
+              if (f.red.some((b) => Math.hypot(b.x - f.x, b.y - f.y) < 85))
+                f.emp();
+            }
+            f.tick(1 / 120, 0, 0, { x: aim, y: 680 });
+          }
+          console.log({
+            stage,
+            hp: f.hp,
+            coins: f.coins,
+            time: Math.round(f.t),
+            kills: f.kills,
+          });
+          assert.equal(f.won, true);
+          assert.equal(f.wave, f.count);
+          assert.ok(f.coins > 0);
+        },
+      );
     }
-    console.log({
-      stage,
-      hp: f.hp,
-      coins: f.coins,
-      time: Math.round(f.t),
-      kills: f.kills,
-    });
-    assert.equal(f.won, true);
-    assert.equal(f.wave, f.count);
-    assert.ok(f.coins > 0);
-  });
-}
 test("stationary pilots can lose and cannot keep collecting", () => {
   let f = new Flight(4, [0, 0, 0, 0]);
   for (let i = 0; i < 14400; i++) f.tick(1 / 120);
@@ -127,4 +138,62 @@ test("credit payout accounts for score and flawless bonus, no double first clear
   assert.equal(f.payout(false).total, 110);
   f.won = false;
   assert.equal(f.payout(false).total, 70);
+});
+test("rail penetrates two targets without repeatedly hitting either", () => {
+  const f = new Flight(0, [0, 0, 0, 0], () => {}, "rail");
+  f.firePrimary();
+  const b = f.shots[0];
+  const targets = [
+    { x: b.x, y: b.y, r: 19, hp: 10 },
+    { x: b.x, y: b.y - 12, r: 19, hp: 10 },
+  ];
+  for (const e of targets) {
+    f.impact(b, e);
+    f.impact(b, e);
+  }
+  assert.deepEqual(
+    targets.map((e) => e.hp),
+    [3, 3],
+  );
+});
+test("flak damages nearby enemies but leaves distant targets intact", () => {
+  const f = new Flight(0, [0, 0, 0, 0], () => {}, "flak");
+  f.firePrimary();
+  const b = f.shots[1];
+  f.enemies = [0, 55, 180].map((dx) => ({ x: b.x + dx, y: b.y, hp: 6, r: 20 }));
+  f.impact(b, f.enemies[0]);
+  assert.deepEqual(
+    f.enemies.map((e) => e.hp),
+    [4, 5, 6],
+  );
+});
+test("artillery locks a location before impact and can be dodged", () => {
+  for (const dodge of [true, false]) {
+    const f = new Flight(0, [0, 0, 0, 0]);
+    f.bombard(f.x, f.y);
+    f.artillery(1);
+    assert.equal(f.hp, 5);
+    if (dodge) f.x += 90;
+    f.artillery(0.33);
+    assert.equal(f.hp, dodge ? 5 : 4);
+    assert.equal(f.shells.length, 0);
+  }
+});
+test("warzone adds ships, higher bullet speeds and higher credit rewards", () => {
+  const runs = [false, true].map((mode) => {
+    const f = new Flight(0, [0, 0, 0, 0], () => {}, "cannon", mode);
+    for (let i = 0; i < 6; i++) f.spawn();
+    f.volley(f.enemies[0]);
+    f.score = 1000;
+    return f;
+  });
+  assert.deepEqual(
+    runs.map((f) => f.enemies.filter((e) => e.naval).length),
+    [2, 3],
+  );
+  assert.ok(runs[1].red[0].w > runs[0].red[0].w);
+  assert.deepEqual(
+    runs.map((f) => f.payout(false).bounty),
+    [5, 8],
+  );
 });

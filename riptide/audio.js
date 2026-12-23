@@ -20,6 +20,9 @@ class Soundtrack {
         this.turbine = this.loop(buffer, "engine", 4);
       })
       .catch(() => (this.failed = true));
+    this.load("ordnance.wav")
+      .then((buffer) => (this.ordnance = buffer))
+      .catch(() => (this.failed = true));
     this.load("night.mp3")
       .then((buffer) => this.loop(buffer, "music", buffer.duration))
       .catch(() => (this.failed = true));
@@ -87,6 +90,10 @@ class Soundtrack {
     if (event === "pass") return this.flyby(x);
     if (!this.settings.sound || !this.settings.effects) return;
     const sounds = {
+      rail: [0, 1, 0.36],
+      flak: [1, 1, 0.31],
+      salvo: [2, 2, 0.51],
+      warning: [4, 1.33, 0.36],
       cannon: [4 + Math.floor(Math.random() * 3), 0.46, 0.21],
       hit: [7, 1.86, 0.43],
       explosion: [9, 1.86, 0.34],
@@ -99,12 +106,15 @@ class Soundtrack {
     const ctx = this.ctx,
       t = ctx.currentTime;
     if (entry) {
-      if (!this.bank) return;
+      const special = ["rail", "flak", "salvo", "warning"].includes(event);
+      const sample = special ? this.ordnance : this.bank;
+      if (!sample) return;
       const source = ctx.createBufferSource(),
         gain = ctx.createGain(),
         pan = ctx.createStereoPanner();
-      source.buffer = this.bank;
-      source.playbackRate.value = 0.94 + Math.random() * 0.12;
+      source.buffer = sample;
+      source.playbackRate.value =
+        event === "warning" ? 1 : 0.94 + Math.random() * 0.12;
       gain.gain.value = entry[2];
       pan.pan.value = Math.max(-0.7, Math.min(0.7, (x - 240) / 340));
       source.connect(gain).connect(pan).connect(this.buses.effects);

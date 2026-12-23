@@ -30,13 +30,15 @@ const filters = [
   "sepia(.78) saturate(2)",
 ];
 const systems = [
-  "Twin cannons",
+  "Fire control",
   "Hull plating",
   "Coin magnet",
   "EMP capacitor",
 ];
 const save = {
   coins: 0,
+  weapon: "cannon",
+  warzone: false,
   tech: [0, 0, 0, 0],
   skin: 0,
   owned: [0],
@@ -83,15 +85,20 @@ function hub() {
     filters[save.skin] + " drop-shadow(10px 32px 12px #00162890)";
   if (!save.skin) jet.style.filter = "drop-shadow(10px 32px 12px #00162890)";
   $("#progress").textContent = save.cleared + " OF 5 CLEARED";
-  $("#airframe").textContent = "VX-7 / " + skins[save.skin].toUpperCase();
+
   $("#route").textContent = "0" + (stage + 1) + "   /   " + name + "    ›";
-  $("#wallet").textContent = "◉ " + save.coins;
+  $("#wallet").textContent = save.coins.toLocaleString();
+  $("#wallet").setAttribute(
+    "aria-label",
+    save.coins + " credits · Open Tech Bay",
+  );
+  $("#launch").textContent = save.warzone ? "Launch Warzone" : "Launch mission";
 }
 function panel(title, info = "", back = () => dialog.close()) {
   dialog.replaceChildren();
   const meta = document.createElement("small"),
     heading = document.createElement("h2");
-  meta.textContent = "VX-7   /   " + save.coins + " COINS";
+  meta.textContent = "VX-7   /   " + save.coins + " CREDITS";
   heading.textContent = title;
   dialog.append(meta, heading);
   if (info) {
@@ -112,7 +119,8 @@ function button(text, action, badge = "", hint = "", primary = false) {
   el.textContent = text;
   if (badge) {
     const b = document.createElement("b");
-    b.textContent = badge;
+    b.textContent = String(badge).replace("◉ ", "");
+    if (String(badge).includes("◉")) b.className = "price";
     el.prepend(b);
   }
   if (hint) {
@@ -128,10 +136,56 @@ function button(text, action, badge = "", hint = "", primary = false) {
   };
   dialog.append(el);
 }
+const weaponsList = ["cannon", "rail", "flak"];
+const titles = { cannon: "Twin cannons", rail: "Railgun", flak: "Flak cannon" };
+function armory() {
+  const back = panel(
+    "Armory",
+    "Pick your starting weapon. Tap the weapon in flight or press Q to switch. Evade the red artillery circles.",
+  );
+  button(
+    "Combat mode",
+    () => {
+      save.warzone = !save.warzone;
+      persist();
+      hub();
+      armory();
+    },
+    save.warzone ? "Warzone" : "Standard",
+    save.warzone
+      ? "Faster fire · Extra ships · Boss strikes · 8 credits / 1k"
+      : "Tap for Warzone · Standard pays 5 credits / 1k",
+  );
+  const hints = [
+    "Rapid fire · Spread upgrades",
+    "Pierces armor and multiple targets",
+    "Three explosive shells · Area damage",
+  ];
+  weaponsList.forEach((w, i) =>
+    button(
+      titles[w],
+      () => {
+        save.weapon = w;
+        persist();
+        armory();
+      },
+      save.weapon === w ? "Equipped" : "",
+      hints[i],
+    ),
+  );
+  back();
+}
+$("#armory").onclick = armory;
+function swap() {
+  if (!flight || flight.done || paused) return;
+  flight.weapon = weaponsList[(weaponsList.indexOf(flight.weapon) + 1) % 3];
+  sound("ui");
+}
+$("#switch").onclick = swap;
 function map() {
   const back = panel(
     "Missions",
-    "Clear each boss to unlock the next sector. Replay any cleared mission for coins.",
+    "Clear each boss to unlock the next sector. Replay any cleared mission for credits.",
   );
   missions.forEach(([name, boss, waves], i) =>
     button(
@@ -160,14 +214,14 @@ function purchase(cost, apply, refresh) {
 function shop() {
   const back = panel(
     "Tech bay",
-    "Gold pickups pay 5 or 10 coins. Earn 5 more per 1,000 points. Chain kills within 2.25s for up to 5× points. A hit breaks the chain. Upgrades stay equipped.",
+    "Salvage pays 5, 10 or 25 credits. Each 1,000 points earns 5 credits or 8 in Warzone. Chain kills within 2.25s for up to 5× points. A hit breaks the chain. Upgrades stay equipped.",
   );
   systems.forEach((name, i) => {
     let rank = save.tech[i],
       price = [90, 180, 300][rank];
     const stats = (r) =>
       [
-        (1000 / (150 - 16 * r)).toFixed(1) + " volleys/s",
+        150 - 16 * r + " ms base cycle",
         5 + r + " hull",
         105 + 55 * r + " pickup radius",
         14 - 2 * r + "s recharge",
@@ -189,7 +243,7 @@ function shop() {
   back();
 }
 function locker(preview = save.skin) {
-  const back = panel("Locker");
+  const back = panel("Locker", "VX-7  /  " + skins[save.skin] + " equipped");
   const image = jet.cloneNode();
   image.style.filter = filters[preview];
   dialog.append(image);
@@ -299,7 +353,7 @@ function pauseMenu() {
   };
   panel(
     "Flight paused",
-    "Collected coins are yours even if you leave.",
+    "Collected credits are yours even if you leave.",
     resume,
   );
   button("Resume", resume, "", "", true);
@@ -324,7 +378,8 @@ window.onkeydown = (e) => {
     return;
   }
   if (paused) return;
-  if (e.code === "Space") {
+  if (e.code === "KeyQ") swap();
+  else if (e.code === "Space") {
     e.preventDefault();
     flight.emp();
   } else if (e.key === "Escape") {
@@ -359,6 +414,10 @@ function sprite(image, w, h, filter) {
   ctx.drawImage(image, 0, 0, w, h);
   return out;
 }
+const credit = new Image(),
+  destroyer = new Image();
+credit.src = "credit.svg";
+destroyer.src = "destroyer.webp";
 const maps = ["sea", "ice"].map((file) => {
   let image = new Image();
   image.src = file + ".webp";
@@ -373,7 +432,13 @@ async function launch() {
   const selected = stage;
   const image = maps[missions[selected][3] === "ice" ? 1 : 0];
   try {
-    await Promise.all([image.decode(), jet.decode(), fleet.decode()]);
+    await Promise.all([
+      image.decode(),
+      jet.decode(),
+      fleet.decode(),
+      credit.decode(),
+      destroyer.decode(),
+    ]);
   } catch {
     $("#notice").textContent = "Aircraft or map unavailable. Reload to retry.";
     return;
@@ -413,7 +478,7 @@ async function launch() {
     );
   audio?.mix(true);
   sound("launch");
-  flight = new Flight(stage, save.tech, sound);
+  flight = new Flight(stage, save.tech, sound, save.weapon, save.warzone);
   paused = false;
   acc = 0;
   last = performance.now();
@@ -455,7 +520,7 @@ function finish(win) {
       " yd. " +
       "Banked " +
       pay.total +
-      " coins. " +
+      " credits. " +
       f.coins +
       " collected + " +
       pay.bounty +
@@ -694,8 +759,82 @@ function explosion(b, t) {
   ring(b.x, b.y, b.r * (0.5 + k * 4), "#ffdc98", 1.5);
   c.restore();
 }
+function drawShip(e, t) {
+  c.save();
+  c.translate(e.x, e.y);
+  for (const side of [-1, 1]) {
+    c.save();
+    c.scale(side, 1);
+    const foam = c.createLinearGradient(0, 92, 0, -159);
+    foam.addColorStop(0, "#f3fffe88");
+    foam.addColorStop(0.45, "#bfefff44");
+    foam.addColorStop(1, "#cdfafa00");
+    c.fillStyle = foam;
+    c.beginPath();
+    c.moveTo(2, 105);
+    c.quadraticCurveTo(43, 30, 62, -158);
+    c.lineTo(21, -158);
+    c.quadraticCurveTo(33, 32, 2, 105);
+    c.fill();
+    for (let i = 0; i < 60; i++) {
+      const z = (i * 37 + t * 104) % 240;
+      c.globalAlpha = 0.54 * (1 - z / 240);
+      const x = 5 + Math.sqrt(z) * 3.35 + sin(i * 5) * 6;
+      box(x, 98 - z, 1 + cos(i), 4 + sin(i * 8) * 3, "#eaffff");
+    }
+    c.restore();
+  }
+  c.drawImage(destroyer, -36, -108, 72, 216);
+  if (e.reload < 0.45 && e.y > 60) glow(0, 32, 26, "#fff4c0", "#ff572299");
+  box(-25, -47, 50, 4, "#132132");
+  box(-25, -47, (50 * e.hp) / e.max, 4, "#ff9653");
+  c.restore();
+}
+function drawShell(s) {
+  const r = 52;
+  c.save();
+  c.translate(s.x, s.y);
+  orb(0, 0, r, "#f339232e");
+  ring(0, 0, r, "#ff5336", 2);
+  c.beginPath();
+  c.arc(0, 0, r - 5, -PI / 2, PI * (1.5 - (2 * s.delay) / 1.32));
+  c.strokeStyle = "#ffde8d";
+  c.lineWidth = 3;
+  c.stroke();
+  for (let i = 0; i < 4; i++) {
+    c.rotate(PI / 2);
+    box(-1, 34, 2, 24, "#fff2be");
+  }
+  if (s.delay < 0.28) glow(0, -920 * s.delay, 18, "#fff", "#ff4a20");
+  c.restore();
+}
+function drawCredit(d, t) {
+  const size = d.value === 25 ? 38 : d.value === 10 ? 32 : 27;
+  c.save();
+  c.translate(d.x, d.y);
+  glow(0, 0, size, "#ffbd4a", "#f8a22e55");
+  c.scale(0.87 + 0.13 * cos(t * 4 + d.x * 0.015), 1);
+  c.drawImage(credit, -size / 2, -size / 2, size, size);
+  if (d.value >= 10)
+    ring(0, 0, size * 0.62, d.value === 25 ? "#fbe1a0" : "#ffbe4b", 1.5);
+  c.restore();
+}
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function draw(f) {
   // Feather overlapping passes to avoid a mirrored shoreline at the seam.
+  c.save();
+  if (!reduceMotion.matches) {
+    const shake = f.blasts.reduce(
+      (peak, b) =>
+        Math.max(peak, Math.max(0, b.r - 17) * 0.1 * (1 - (f.t - b.t) / 0.23)),
+      0,
+    );
+    if (shake > 0) {
+      c.translate(sin(f.t * 142) * shake - 5, cos(f.t * 175) * shake - 5);
+      c.scale(490 / 480, 810 / 800);
+    }
+  }
   const offset = (f.t * 83) % 680;
   c.drawImage(terrain, 0, offset + 680, 480, 800);
   c.drawImage(terrain, 0, offset, 480, 800);
@@ -705,8 +844,9 @@ function draw(f) {
     const h = (i * 143 + f.t * (128 + i)) % 800;
     box((i * 73) % 480, h, 1, stage % 2 ? 5 : 2, "#ffffff66");
   }
+  for (const e of f.enemies) if (e.naval) drawShip(e, f.t);
   for (let b of f.blasts) explosion(b, f.t);
-  for (let e of f.enemies) enemy(e, f);
+  for (let e of f.enemies) if (!e.naval) enemy(e, f);
   for (let d of f.drops) {
     if (d.alien) {
       const hue = d.type === "nova" ? "#e68aff" : "#4affdf";
@@ -725,28 +865,7 @@ function draw(f) {
       label(d.type.toUpperCase(), 0, 42, 12, hue);
       c.restore();
     } else if (d.type === "coin") {
-      const metal = c.createLinearGradient(
-        d.x - 10,
-        d.y - 10,
-        d.x + 9,
-        d.y + 10,
-      );
-      metal.addColorStop(0, "#fffbce");
-      metal.addColorStop(0.32, "#ffca3f");
-      metal.addColorStop(0.65, "#e18608");
-      metal.addColorStop(1, "#fff09d");
-      glow(d.x, d.y, 25, "#ffe67e", "#ffae2366");
-      orb(d.x, d.y + 2, 13, "#593113");
-      orb(d.x, d.y, 12, metal);
-      ring(d.x, d.y, 11, "#fff598", 1.5);
-      label(d.value, d.x, d.y + 4, 12, "#4a2604");
-      glow(
-        d.x + 9 * cos(f.t * 5),
-        d.y + 9 * sin(f.t * 5),
-        6,
-        "white",
-        "#fff7abcc",
-      );
+      drawCredit(d, f.t);
     } else {
       const color = d.type === "repair" ? "#55ffb1" : "#74eeff";
       glow(d.x, d.y, 28, color, color + "66");
@@ -755,10 +874,39 @@ function draw(f) {
       label(d.type === "repair" ? "+" : "↑", d.x, d.y + 7, 22, color);
     }
   }
+  for (const receipt of f.receipts) {
+    const k = (f.t - receipt.t) / 0.66;
+    c.save();
+    c.globalAlpha = 1 - k;
+    c.shadowColor = "#021221";
+    c.shadowBlur = 5;
+    label(
+      "+" + receipt.value,
+      receipt.x,
+      receipt.y - 26 - 40 * k,
+      16,
+      "#ffde80",
+    );
+    c.restore();
+  }
+  for (const shell of f.shells) drawShell(shell);
   for (const b of f.shots) {
     c.save();
     c.translate(b.x, b.y);
-    c.rotate(Math.atan2(b.v, 775));
+    c.rotate(Math.atan2(b.v, b.speed || 775));
+    if (b.rail) {
+      glow(0, 0, 22, "#ffffff", "#ac70ff");
+      box(-4, 0, 8, 78, "#9742ff88");
+      box(-1.5, 0, 3, 66, "#fff");
+      c.restore();
+      continue;
+    }
+    if (b.flak) {
+      glow(0, 0, 11, "#fff", "#ff8226");
+      box(-2, 0, 4, 12, "#ffd47a");
+      c.restore();
+      continue;
+    }
     const g = c.createLinearGradient(0, 0, 0, 34);
     g.addColorStop(0, "white");
     g.addColorStop(0.23, "#74edff");
@@ -815,6 +963,7 @@ function draw(f) {
     c.lineTo(p.x + p.v * p.life * 0.13, p.y + p.w * p.life * 0.13);
     c.stroke();
   }
+  c.restore();
   const hud = c.createLinearGradient(0, 0, 0, 92);
   hud.addColorStop(0, "#00101bf9");
   hud.addColorStop(0.62, "#021723df");
@@ -835,7 +984,8 @@ function draw(f) {
   label(String(f.score).padStart(6, "0"), 230, 29, 23);
   if (f.chain > 1) label(f.chain + "× CHAIN", 230, 49, 14, "#ffcf78");
   else label(Math.floor(f.t * 180) + " YD", 230, 49, 13, "#bce7ee");
-  label("◉ " + f.coins, 365, 28, 19, "#ffda76");
+  c.drawImage(credit, 330, 10, 21, 21);
+  label(String(f.coins), 376, 28, 19, "#ffda76");
   label("WAVE " + f.wave + "/" + f.count, 365, 49, 13);
   box(0, 62, 480 * Math.min(1, f.t / f.arrival), 2, "#ff8938");
   let name = missions[stage][1].toUpperCase();
@@ -852,12 +1002,14 @@ function draw(f) {
       18,
     );
   }
-  if (stage === 0 && f.t < 4) label("DRAG OR WASD  /  AUTO FIRE", 230, 780, 14);
+  if (stage === 0 && f.t < 4) label("DRAG OR WASD  /  Q TO SWAP", 240, 781, 13);
   const status =
     "Seekers   /   " +
     (f.rearm > 0 ? "Rearming " + Math.ceil(f.rearm) + "s" : "Ready");
   const weapons = $("#weapons");
   if (weapons.textContent !== status) weapons.textContent = status;
+  const change = $("#switch");
+  if (change.textContent !== f.weapon) change.textContent = f.weapon;
   const pulse = $("#emp");
   const timer = f.pulse > 0 ? Math.ceil(f.pulse) + "s" : "PULSE";
   if (pulse.textContent !== timer) pulse.textContent = timer;

@@ -9,11 +9,21 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const { sin, cos, PI } = Math;
 class Flight {
-  constructor(stage, tech, sound = () => {}) {
+  constructor(
+    stage,
+    tech,
+    sound = () => {},
+    weapon = "cannon",
+    warzone = false,
+  ) {
     Object.assign(this, {
       stage,
       tech,
       sound,
+      weapon,
+      warzone,
+      shells: [],
+      receipts: [],
       x: 240,
       y: 655,
       vx: 0,
@@ -156,7 +166,7 @@ class Flight {
       if (e.y > 0 && e.y < 800) e.hp -= e.big ? 36 : 10;
   }
   payout(first) {
-    const bounty = Math.floor(this.score / 1000) * 5;
+    const bounty = Math.floor(this.score / 1000) * (this.warzone ? 8 : 5);
     const clear = this.won ? (first ? 100 : 40) + this.stage * 10 : 0;
     const flawless = this.won && !this.hits ? 50 : 0;
     return {
@@ -203,20 +213,47 @@ class Flight {
         pattern,
       });
     }
+    if (this.wave % (this.warzone ? 2 : 3) === 1) {
+      const x = this.wave % 4 === 1 ? 176 : 304;
+      const hp = 17 + this.stage * 2;
+      this.enemies.push({
+        naval: true,
+        heavy: true,
+        base: x,
+        x,
+        y: -98,
+        r: 26,
+        hp,
+        max: hp,
+        speed: 96,
+        reload: 2.05,
+      });
+    }
     this.wave++;
   }
   volley(e) {
+    if (e.naval) {
+      this.bombard(this.x, this.y);
+      e.reload = 2.35;
+      return;
+    }
     let aim = Math.atan2(this.y - e.y, this.x - e.x);
     const shoot = (a, s) =>
-      this.red.push({ x: e.x, y: e.y, v: cos(a) * s, w: sin(a) * s });
+      this.red.push({
+        x: e.x,
+        y: e.y,
+        v: cos(a) * s * (this.warzone ? 1.22 : 1),
+        w: sin(a) * s * (this.warzone ? 1.22 : 1),
+      });
     if (!e.big) {
       shoot(aim, 155 + this.stage * 12);
       if (e.heavy) for (let d of [-1, 1]) shoot(aim + 0.32 * d, 155);
-      e.reload = 3.1;
+      e.reload = this.warzone ? 1.95 : 3.1;
       return;
     }
     let rage = e.hp < e.max / 2;
     e.round++;
+    if (this.warzone && e.round % 3 === 1) this.bombard(this.x, this.y);
     let style = this.stage === 4 ? e.round % 4 : this.stage;
     if (style === 0) for (let i = -2; i <= 2; i++) shoot(aim + i * 0.29, 192);
     if (style === 1)
@@ -231,6 +268,77 @@ class Flight {
     if (rage && style !== 0) shoot(aim, 211);
     e.reload = (rage ? 0.87 : 1.24) - this.stage * 0.045;
   }
+  firePrimary() {
+    const cycle = 0.15 - 0.016 * this.tech[0];
+    this.sound(this.weapon, this.x);
+    if (this.weapon === "rail") {
+      this.fire += cycle * 3.2;
+      this.kick = 4;
+      this.shots.push({
+        x: this.x,
+        y: this.y - 26,
+        v: 0,
+        speed: 1500,
+        rail: true,
+        damage: 7 + 2 * (this.gun - 1),
+        hits: new Set(),
+      });
+    } else if (this.weapon === "flak") {
+      this.fire += cycle * 2.2;
+      this.kick = 2.7;
+      for (let i = -1; i <= 1; i++)
+        this.shots.push({
+          x: this.x + i * 15,
+          y: this.y - 20,
+          v: i * 165,
+          speed: 650,
+          flak: true,
+          damage: 2,
+        });
+    } else {
+      this.fire += cycle;
+      this.kick = 1.6;
+      for (const i of [-1, 1]) {
+        this.shots.push({ x: this.x + i * 10, y: this.y - 18, v: 0 });
+        if (this.gun >= 2)
+          this.shots.push({ x: this.x + i * 19, y: this.y, v: i * 115 });
+      }
+      if (this.gun === 3) this.shots.push({ x: this.x, y: this.y - 24, v: 0 });
+    }
+  }
+  impact(b, e) {
+    if (b.used || b.hits?.has(e)) return;
+    const contact = e.naval
+      ? Math.hypot(b.x - e.x, Math.max(0, Math.abs(b.y - e.y) - 63))
+      : distance(b, e);
+    if (contact > e.r + 4) return;
+    if (b.rail) b.hits.add(e);
+    else b.used = true;
+    // Only the central penetrator gets the boss bonus. Wing shells retain splash damage.
+    e.hp -= b.flak && b.v === 0 && e.big ? 4 + this.gun : b.damage || 1;
+    this.burst(b, "#ffdc94", b.rail ? 11 : 3);
+    if (b.flak) {
+      this.blasts.push({ x: b.x, y: b.y, t: this.t, r: 12 });
+      for (const nearby of this.enemies)
+        if (nearby !== e && distance(nearby, b) < 72 + this.gun * 15)
+          nearby.hp -= this.gun;
+    }
+  }
+  bombard(x, y) {
+    this.shells.push({ x, y, delay: 1.32 });
+    this.sound("warning", x);
+  }
+  artillery(dt) {
+    for (const shell of this.shells) {
+      shell.delay -= dt;
+      if (shell.delay > 0) continue;
+      this.blasts.push({ ...shell, t: this.t, r: 43 });
+      this.sound("salvo", shell.x);
+      this.burst(shell, "#ff9852", 32);
+      if (distance(this, shell) < 52) this.damage();
+    }
+    this.shells = this.shells.filter((s) => s.delay > 0);
+  }
   tick(dt, dx = 0, dy = 0, target = null) {
     if (this.done) return;
     this.t += dt;
@@ -242,17 +350,8 @@ class Flight {
     this.nova -= dt;
     this.steer(dt, dx, dy, target);
     if (this.t - this.lastKill > 2.25) this.chain = 0;
-    if (this.fire <= 0) {
-      this.fire += 0.15 - 0.016 * this.tech[0];
-      this.kick = 1.6;
-      this.sound("cannon", this.x);
-      for (let i of [-1, 1]) {
-        this.shots.push({ x: this.x + i * 10, y: this.y - 18, v: 0 });
-        if (this.gun >= 2)
-          this.shots.push({ x: this.x + i * 19, y: this.y, v: i * 115 });
-      }
-      if (this.gun === 3) this.shots.push({ x: this.x, y: this.y - 24, v: 0 });
-    }
+    this.artillery(dt);
+    if (this.fire <= 0) this.firePrimary();
     if (this.wave < this.count && this.t > this.wave * 3.3) this.spawn();
     if (this.t >= this.arrival && !this.boss) {
       const max = 112 + this.stage * 30;
@@ -271,7 +370,7 @@ class Flight {
     this.seekers(dt);
     this.blasts = this.blasts.filter((b) => this.t - b.t < 0.75);
     for (let b of this.shots) {
-      b.y -= dt * 775;
+      b.y -= dt * (b.speed || 775);
       b.x += dt * b.v;
     }
     for (let e of this.enemies) {
@@ -280,26 +379,25 @@ class Flight {
           240 + 130 * sin((this.t - this.arrival) * (1.05 + 0.12 * this.stage));
         e.y = Math.min(183 + 20 * sin(this.t * 2), e.y + dt * 112);
       } else {
-        if (!e.passed && e.y > this.y - 75) {
+        if (!e.naval && !e.passed && e.y > this.y - 75) {
           e.passed = true;
           this.sound("pass", e.x);
         }
         e.y += dt * e.speed;
-        e.x = e.base + 39 * sin(this.t * 2 + (e.pattern === 1 ? 0 : e.base));
+        e.x =
+          e.base +
+          (e.naval ? 0 : 39) * sin(this.t * 2 + (e.pattern === 1 ? 0 : e.base));
       }
-      for (let b of this.shots)
-        if (!b.used && distance(b, e) < e.r + 4) {
-          b.used = true;
-          e.hp--;
-          this.burst(b, "#ffe59c", 3);
-        }
+      for (const b of this.shots) this.impact(b, e);
       if (e.hp <= 0) {
         this.kills++;
         this.blasts.push({ x: e.x, y: e.y, t: this.t, r: e.r });
         this.chain = Math.min(5, this.chain + 1);
         this.peak = Math.max(this.peak, this.chain);
         this.lastKill = this.t;
-        this.score += e.big ? 5000 : (e.heavy ? 300 : 150) * this.chain;
+        this.score += e.big
+          ? 5000
+          : (e.naval ? 800 : e.heavy ? 300 : 150) * this.chain;
         this.burst(e, "#ffa53e", 34);
         this.sound("explosion", e.x);
         if (!e.big) {
@@ -307,7 +405,7 @@ class Flight {
             x: e.x,
             y: e.y,
             type: "coin",
-            value: e.heavy ? 10 : 5,
+            value: e.naval ? 25 : e.heavy ? 10 : 5,
           });
           if (this.kills % 12 === 7)
             this.drops.push({
@@ -330,7 +428,7 @@ class Flight {
         e.reload = Math.max(e.reload, 0.25 + ((e.base || 0) % 7) * 0.09);
       else e.reload -= dt;
       if (e.reload <= 0 && e.y > 30 && e.y < this.y - 30) this.volley(e);
-      if (distance(this, e) < e.r + 10) this.damage();
+      if (!e.naval && distance(this, e) < e.r + 10) this.damage();
     }
     for (let b of this.red) {
       b.x += dt * b.v;
@@ -353,6 +451,7 @@ class Flight {
         if (d.alien) this.alien(d.type);
         else if (d.type === "coin") {
           this.coins += d.value;
+          this.receipts.push({ x: d.x, y: d.y, t: this.t, value: d.value });
           this.sound("coin", this.x);
         } else {
           if (d.type === "repair") this.hp = Math.min(this.max, this.hp + 1);
@@ -373,6 +472,7 @@ class Flight {
     this.red = this.red.filter(
       (b) => !b.used && b.x > -10 && b.x < 490 && b.y > -10 && b.y < 810,
     );
+    this.receipts = this.receipts.filter((r) => this.t - r.t < 0.66);
     this.drops = this.drops.filter((d) => !d.used && d.y < 835);
     this.won = this.hp > 0 && this.boss?.hp <= 0;
     this.done = this.hp <= 0 || this.won;

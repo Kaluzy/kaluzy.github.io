@@ -7,7 +7,7 @@
   />
   <meta name="theme-color" content="#021421" />
   <title>Riptide • Pacific Strike</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
   <body>
     <div id="terrain"></div>
     <main>
@@ -25,10 +25,15 @@
         <h1>RIPTIDE</h1>
         <strong>PACIFIC STRIKE</strong>
         <button id="route"></button>
-        <button class="primary" id="launch">LAUNCH MISSION &nbsp; ▶</button>
+        <button class="primary" id="launch">LAUNCH MISSION</button>
       </article>
       <nav>
-        <button id="map">
+        <button id="armory">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" />
+            <path d="M12 1v7m0 8v7M1 12h7m8 0h7" /></svg
+          >Armory</button
+        ><button id="map">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 20L11 3L21 20L12 16Z" /></svg
           >Missions</button
@@ -39,7 +44,7 @@
         ><button id="locker">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 3H20V21H4ZM9 7H15M9 10H15M8 14V17" /></svg
-          >Locker<small id="airframe"></small></button
+          >Locker</button
         ><button id="log">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 20V11H8V20ZM10 20V4H14V20ZM16 20V8H20V20Z" /></svg
@@ -52,12 +57,13 @@
       <div id="weapons"></div>
       <canvas width="960" height="1600"></canvas>
       <button id="pause" aria-label="Pause game"><i></i></button>
-      <button id="emp">PULSE</button>
+      <button id="switch" aria-label="Cycle primary weapon"></button
+      ><button id="emp">PULSE</button>
     </section>
     <dialog></dialog>
     <div id="notice" role="status"></div>
-    <script src="audio.js?v=4"></script>
-    <script src="flight.js?v=4"></script>
-    <script src="game.js?v=4"></script>
+    <script src="audio.js?v=5"></script>
+    <script src="flight.js?v=5"></script>
+    <script src="game.js?v=5"></script>
   </body>
 </html>

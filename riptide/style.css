@@ -95,8 +95,8 @@ article {
   z-index: 1;
 }
 h1 {
-  font: italic 1000 min(9.6vw, 18vh) / 0.94 Arial;
-  letter-spacing: -0.065em;
+  font: italic 1000 min(9vw, 18vh) / 0.94 Arial;
+  letter-spacing: -0.028em;
   margin: 15px 0 8px -1%;
   text-shadow: 0 8px 25px #00192870;
   -webkit-text-stroke: 0.025em;
@@ -372,7 +372,7 @@ dialog button {
     background: linear-gradient(#031522 3%, transparent 17%);
   }
   h1 {
-    font-size: min(20vw, 10vh);
+    font-size: min(19vw, 10vh);
   }
 }
 @media (max-aspect-ratio: 1/1) {
@@ -423,5 +423,158 @@ dialog button {
     top: calc(100% + 25dvh - 41.67vw);
     transform: translateY(-50%);
     right: 6%;
+  }
+}
+#wallet,
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+#wallet:before,
+.price:before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: center/contain no-repeat url(credit.svg);
+}
+#wallet {
+  padding: 10px 15px;
+}
+.price:before {
+  width: 16px;
+  height: 16px;
+}
+nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
+}
+nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  padding: 12px 0;
+}
+nav svg {
+  margin: 0;
+}
+dialog button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+}
+dialog b {
+  float: none;
+  grid-column: 2;
+  grid-row: 1;
+  letter-spacing: 0.7px;
+}
+dialog small {
+  grid-column: 1/-1;
+}
+dialog button.primary {
+  display: block;
+}
+h1 {
+  display: block;
+  padding: 0 0.1em 0 0.03em;
+  margin-left: -0.035em;
+  width: fit-content;
+}
+strong {
+  width: fit-content;
+  margin-right: -0.44em;
+}
+#launch:after {
+  content: "";
+  display: inline-block;
+  margin-left: 16px;
+  border-left: 10px solid currentColor;
+  border-block: 6px solid transparent;
+}
+#switch {
+  position: absolute;
+  bottom: 2%;
+  left: 3%;
+  width: 18%;
+  height: 7%;
+  font-size: clamp(9px, 1.5vw, 12px);
+  padding: 0;
+  color: #ffcd92;
+  border-color: #ffac56;
+  background: #061821ed;
+}
+@media (max-width: 940px), (max-aspect-ratio: 1/1) {
+  nav button {
+    flex-direction: column;
+    font-size: clamp(9px, 2.4vw, 11px);
+    letter-spacing: 0.65px;
+    gap: 5px;
+    padding: 5px 0;
+  }
+  nav svg {
+    width: 19px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  article {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+  }
+  h1 {
+    margin-inline: 0;
+    padding: 0 0.08em;
+  }
+  strong {
+    padding-left: 0.44em;
+    margin: 0;
+  }
+  #route {
+    margin: 2.5dvh auto 2dvh;
+  }
+}
+@media (max-aspect-ratio: 1/2) {
+  #switch {
+    top: calc(100% + 25dvh - 41.67vw);
+    transform: translateY(-50%);
+    width: 22%;
+  }
+  #weapons {
+    left: 27%;
+    width: 50%;
+    justify-content: center;
+    letter-spacing: 1px;
+    text-align: center;
+    font-size: 10px;
+  }
+}
+@media (max-width: 370px) {
+  dialog {
+    padding: 15px;
+  }
+  dialog button {
+    padding: 10px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  nav button {
+    flex-direction: row;
+  }
+  nav {
+    padding-top: 2px;
+  }
+  #route {
+    margin: 2.5vh 0;
+  }
+  h1 {
+    margin-block: 8px;
   }
 }
