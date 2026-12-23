@@ -17,6 +17,14 @@ class Flight {
       x: 240,
       y: 655,
       vx: 0,
+      bank: 0,
+      kick: 0,
+      cloak: 0,
+      nova: 0,
+      hits: 0,
+      chain: 0,
+      lastKill: -10,
+      peak: 0,
       vy: 0,
       t: 0,
       fire: 0,
@@ -49,7 +57,7 @@ class Flight {
     const available = (e) => e.hp > 0 && e.y > 70 && e.y < this.y - 45;
     if (this.rearm <= 0 && this.enemies.some(available)) {
       this.rearm = 6;
-      this.sound(220, 0.42, 0.1, 1450);
+      this.sound("missile", this.x);
       for (const side of [-1, 1]) {
         const targets = this.enemies
           .filter(available)
@@ -77,7 +85,7 @@ class Flight {
       if (d < m.target.r + 3) {
         m.target.hp -= m.target.big ? 5 : 3;
         this.burst(m, "#ffac45", 22);
-        this.sound(125, 0.28, 0.13, 35);
+        this.sound("explosion", m.x);
         m.age = 3;
         continue;
       }
@@ -107,21 +115,76 @@ class Flight {
       });
     }
   }
+  // Thrust is acceleration limited. Drag brings the jet to rest after release.
+  steer(dt, dx, dy, target) {
+    const tracking = !!target;
+    if (tracking) {
+      dx = (target.x - this.x) / 42;
+      dy = (target.y - this.y) / 42;
+    }
+    const speed = (tracking ? 525 : 402) / Math.max(1, Math.hypot(dx, dy));
+    const response = tracking ? 26 : 15;
+    const ax = (dx * speed - this.vx) * response;
+    const ay = (dy * speed - this.vy) * response;
+    const force = Math.min(
+      1,
+      (tracking ? 6400 : 4750) / Math.max(1, Math.hypot(ax, ay)),
+    );
+    this.vx += ax * force * dt;
+    this.vy += ay * force * dt;
+    this.bank +=
+      (this.vx / 640 + (ax * force) / 17500 - this.bank) *
+      (1 - Math.exp(-dt * 14));
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    if (this.x < 25 || this.x > 455) this.vx = 0;
+    if (this.y < 112 || this.y > 753) this.vy = 0;
+    this.x = clamp(this.x, 25, 455);
+    this.y = clamp(this.y, 112, 753);
+    this.kick *= Math.exp(-dt * 28);
+  }
+  alien(type) {
+    this.sound(type, this.x);
+    this.burst(this, type === "nova" ? "#df7aff" : "#64fff2", 36);
+    if (type === "cloak") {
+      this.cloak = 5;
+      return;
+    }
+    this.nova = 0.85;
+    this.red = [];
+    for (const e of this.enemies)
+      if (e.y > 0 && e.y < 800) e.hp -= e.big ? 36 : 10;
+  }
+  payout(first) {
+    const bounty = Math.floor(this.score / 1000) * 5;
+    const clear = this.won ? (first ? 100 : 40) + this.stage * 10 : 0;
+    const flawless = this.won && !this.hits ? 50 : 0;
+    return {
+      bounty,
+      clear,
+      flawless,
+      total: this.coins + bounty + clear + flawless,
+    };
+  }
   emp() {
     if (this.pulse > 0 || this.done) return;
     this.pulse = 14 - this.tech[3] * 2;
     this.ring = 0.65;
     this.immune = Math.max(this.immune, 1.3);
     this.red = [];
-    this.sound(110, 0.55, 0.2, 1200);
+    this.sound("shock", this.x);
     for (let e of this.enemies) if (e.y > 0) e.hp -= e.big ? 14 : 4;
   }
   damage() {
-    if (this.immune > 0) return;
+    if (this.immune > 0 || this.cloak > 0) return;
+    this.hits++;
+    this.chain = 0;
+    this.kick = 4;
+    this.vy += 70;
     this.immune = 1.55;
     this.hp--;
     this.burst(this, "#ff8133", 30);
-    this.sound(190, 0.4, 0.24, 32);
+    this.sound("hit", this.x);
   }
   spawn() {
     const pattern = (this.wave + this.stage) % 4;
@@ -175,19 +238,14 @@ class Flight {
     this.fire -= dt;
     this.pulse -= dt;
     this.ring -= dt;
-    if (target) {
-      dx = (target.x - this.x) / 24;
-      dy = (target.y - this.y) / 24;
-    }
-    const speed = (target ? 510 : 380) / Math.max(1, Math.hypot(dx, dy));
-    const response = 1 - Math.exp(-dt * (target ? 35 : 23));
-    this.vx += (dx * speed - this.vx) * response;
-    this.vy += (dy * speed - this.vy) * response;
-    this.x = clamp(this.x + this.vx * dt, 25, 455);
-    this.y = clamp(this.y + this.vy * dt, 112, 753);
+    this.cloak -= dt;
+    this.nova -= dt;
+    this.steer(dt, dx, dy, target);
+    if (this.t - this.lastKill > 2.25) this.chain = 0;
     if (this.fire <= 0) {
       this.fire += 0.15 - 0.016 * this.tech[0];
-      this.sound(660, 0.07, 0.018, 180);
+      this.kick = 1.6;
+      this.sound("cannon", this.x);
       for (let i of [-1, 1]) {
         this.shots.push({ x: this.x + i * 10, y: this.y - 18, v: 0 });
         if (this.gun >= 2)
@@ -222,6 +280,10 @@ class Flight {
           240 + 130 * sin((this.t - this.arrival) * (1.05 + 0.12 * this.stage));
         e.y = Math.min(183 + 20 * sin(this.t * 2), e.y + dt * 112);
       } else {
+        if (!e.passed && e.y > this.y - 75) {
+          e.passed = true;
+          this.sound("pass", e.x);
+        }
         e.y += dt * e.speed;
         e.x = e.base + 39 * sin(this.t * 2 + (e.pattern === 1 ? 0 : e.base));
       }
@@ -234,9 +296,12 @@ class Flight {
       if (e.hp <= 0) {
         this.kills++;
         this.blasts.push({ x: e.x, y: e.y, t: this.t, r: e.r });
-        this.score += e.big ? 5000 : e.heavy ? 300 : 150;
+        this.chain = Math.min(5, this.chain + 1);
+        this.peak = Math.max(this.peak, this.chain);
+        this.lastKill = this.t;
+        this.score += e.big ? 5000 : (e.heavy ? 300 : 150) * this.chain;
         this.burst(e, "#ffa53e", 34);
-        this.sound(140, 0.29, 0.13, 30);
+        this.sound("explosion", e.x);
         if (!e.big) {
           this.drops.push({
             x: e.x,
@@ -244,6 +309,13 @@ class Flight {
             type: "coin",
             value: e.heavy ? 10 : 5,
           });
+          if (this.kills % 12 === 7)
+            this.drops.push({
+              x: e.x,
+              y: e.y - 40,
+              type: this.kills % 24 === 7 ? "cloak" : "nova",
+              alien: true,
+            });
           if (this.kills % 5 === 0)
             this.drops.push({
               x: e.x,
@@ -254,7 +326,9 @@ class Flight {
         }
         continue;
       }
-      e.reload -= dt;
+      if (this.cloak > 0)
+        e.reload = Math.max(e.reload, 0.25 + ((e.base || 0) % 7) * 0.09);
+      else e.reload -= dt;
       if (e.reload <= 0 && e.y > 30 && e.y < this.y - 30) this.volley(e);
       if (distance(this, e) < e.r + 10) this.damage();
     }
@@ -268,7 +342,7 @@ class Flight {
     }
     for (let d of this.drops) {
       let dist = distance(this, d);
-      if (dist < 105 + this.tech[2] * 55) d.pull = true;
+      if (dist < (d.alien ? 155 : 105) + this.tech[2] * 55) d.pull = true;
       if (d.pull) {
         let f = Math.min(1, (dt * 650) / Math.max(dist, 1));
         d.x += (this.x - d.x) * f;
@@ -276,13 +350,14 @@ class Flight {
       } else d.y += dt * 168;
       if (distance(this, d) < 32) {
         d.used = true;
-        if (d.type === "coin") {
+        if (d.alien) this.alien(d.type);
+        else if (d.type === "coin") {
           this.coins += d.value;
-          this.sound(1180, 0.12, 0.052, 1720);
+          this.sound("coin", this.x);
         } else {
           if (d.type === "repair") this.hp = Math.min(this.max, this.hp + 1);
           else this.gun = Math.min(3, this.gun + 1);
-          this.sound(440, 0.28, 0.1, 1350);
+          this.sound("boost", this.x);
         }
         this.burst(d, d.type === "coin" ? "#ffde73" : "cyan", 8);
       }

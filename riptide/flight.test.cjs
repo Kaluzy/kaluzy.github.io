@@ -78,3 +78,53 @@ test("seekers split across targets and rearm after six seconds", () => {
   for (let i = 0; i < 481; i++) f.seekers(1 / 120);
   assert.equal(f.missiles.length, 2);
 });
+test("banking builds under thrust and momentum decays on release", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  f.steer(1 / 120, 1, 0);
+  assert.ok(f.vx > 0 && f.vx < 50);
+  for (let i = 0; i < 18; i++) f.steer(1 / 120, 1, 0);
+  const x = f.x;
+  assert.ok(f.bank > 0);
+  for (let i = 0; i < 120; i++) f.steer(1 / 120, 0, 0);
+  assert.ok(f.x > x && f.x < x + 40);
+  assert.ok(Math.abs(f.vx) < 0.01);
+});
+test("cloak cancels incoming damage and suppresses targeting for five seconds", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  f.drops.push({ x: f.x, y: f.y, type: "cloak", alien: true });
+  f.tick(1 / 120);
+  f.damage();
+  assert.equal(f.hp, 5);
+  for (let i = 0; i < 599; i++) f.tick(1 / 120);
+  assert.equal(f.red.length, 0);
+  f.tick(1 / 120);
+  f.tick(1 / 120);
+  f.damage();
+  assert.equal(f.hp, 4);
+});
+test("Nova clears fire and damages only visible enemies independently of EMP", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  f.red.push({});
+  f.enemies.push(
+    { y: 100, hp: 6 },
+    { y: -40, hp: 2 },
+    { y: 183, big: true, hp: 100 },
+  );
+  f.alien("nova");
+  assert.equal(f.red.length, 0);
+  assert.deepEqual(
+    f.enemies.map((e) => e.hp),
+    [-4, 2, 64],
+  );
+  assert.equal(f.pulse, 0);
+});
+test("credit payout accounts for score and flawless bonus, no double first clear", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  Object.assign(f, { coins: 55, score: 3999, won: true });
+  assert.equal(f.payout(true).total, 220);
+  assert.equal(f.payout(false).total, 160);
+  f.damage();
+  assert.equal(f.payout(false).total, 110);
+  f.won = false;
+  assert.equal(f.payout(false).total, 70);
+});

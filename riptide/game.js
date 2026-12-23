@@ -1,13 +1,24 @@
 const $ = (selector) => document.querySelector(selector);
 const dialog = $("dialog"),
   canvas = $("canvas"),
-  c = canvas.getContext("2d"),
+  c = canvas.getContext("2d", { alpha: false }),
   jet = $("#hero img");
-const resolution = Math.min(3, Math.max(2, window.devicePixelRatio));
-canvas.width = 480 * resolution;
-canvas.height = 800 * resolution;
-c.scale(resolution, resolution);
-c.imageSmoothingQuality = "high";
+let resolution = 0,
+  slowFrames = 0;
+function setResolution(scale) {
+  resolution = scale;
+  canvas.width = 480 * scale;
+  canvas.height = 800 * scale;
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+}
+function adaptFrame(ms) {
+  if (ms > 25) slowFrames += 1;
+  else slowFrames = Math.max(0, slowFrames - 1);
+  if (slowFrames > 12 && resolution > 1) {
+    setResolution(Math.max(1, resolution - 0.5));
+    slowFrames = 0;
+  }
+}
 let shipShade;
 const skins = ["Solar", "Lagoon", "Orchid", "Venom", "Crimson", "Gold"];
 const filters = [
@@ -33,6 +44,9 @@ const save = {
   best: [0, 0, 0, 0, 0],
   yards: 0,
   sound: true,
+  music: 0.5,
+  engine: 0.25,
+  effects: 0.75,
   sensitivity: 1.2,
 };
 try {
@@ -48,7 +62,6 @@ function persist() {
 }
 let raf,
   audio,
-  on = save.sound,
   stage = Math.min(4, save.cleared),
   flight,
   paused,
@@ -59,19 +72,8 @@ let raf,
   keys = {},
   pointer,
   target;
-function tone(freq, duration = 0.1, volume = 0.04, end = freq) {
-  if (!on || !audio) return;
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime;
-  o.type = "triangle";
-  o.frequency.value = freq;
-  o.frequency.exponentialRampToValueAtTime(end, t + duration);
-  g.gain.value = volume;
-  g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  o.connect(g).connect(audio.destination);
-  o.start();
-  o.stop(t + duration);
+function sound(event, x) {
+  audio?.play(event, x);
 }
 function hub() {
   const [name, , , file, filter] = missions[stage];
@@ -121,7 +123,7 @@ function button(text, action, badge = "", hint = "", primary = false) {
   el.disabled = !action;
   if (primary) el.className = "primary";
   el.onclick = () => {
-    tone(610, 0.09, 0.05, 910);
+    sound("ui");
     action();
   };
   dialog.append(el);
@@ -158,25 +160,30 @@ function purchase(cost, apply, refresh) {
 function shop() {
   const back = panel(
     "Tech bay",
-    "Permanent upgrades. Collect gold coins in flight. Each pickup is worth 5 or 10 coins.",
+    "Gold pickups pay 5 or 10 coins. Earn 5 more per 1,000 points. Chain kills within 2.25s for up to 5× points. A hit breaks the chain. Upgrades stay equipped.",
   );
   systems.forEach((name, i) => {
     let rank = save.tech[i],
-      price = [75, 150, 225][rank];
-    let detail = [
-      "−16 ms between shots",
-      "+1 health",
-      "+55 pickup range",
-      "−2s recharge",
-    ][i];
-
+      price = [90, 180, 300][rank];
+    const stats = (r) =>
+      [
+        (1000 / (150 - 16 * r)).toFixed(1) + " volleys/s",
+        5 + r + " hull",
+        105 + 55 * r + " pickup radius",
+        14 - 2 * r + "s recharge",
+      ][i];
+    const detail =
+      stats(rank) +
+      " → " +
+      stats(rank + 1) +
+      (price > save.coins ? " · " + (price - save.coins) + " short" : "");
     button(
       name + " " + rank + "/3",
       price && save.coins >= price
         ? () => purchase(price, () => save.tech[i]++, shop)
         : null,
       price ? "◉ " + price : "MAX",
-      price ? detail : "Fully upgraded",
+      price ? detail : stats(rank) + " · Max",
     );
   });
   back();
@@ -221,18 +228,30 @@ function locker(preview = save.skin) {
 function options() {
   const back = panel(
     "Options",
-    "Drag anywhere to steer or use WASD / arrow keys. Twin seekers lock on automatically every six seconds. Guns fire continuously. Space or Pulse clears bullets and damages enemies. P pauses. Cyan arrows upgrade guns for this run. Green crosses repair the hull.",
+    "Drag anywhere to steer or use WASD / arrow keys. Twin seekers lock on automatically every six seconds. Guns fire continuously. Space or Pulse clears bullets and damages enemies. P pauses. Cyan arrows upgrade guns for this run. Green crosses repair the hull. Teal diamonds cloak you for 5s. Violet diamonds trigger a Nova blast.",
     paused ? pauseMenu : () => dialog.close(),
   );
   button(
     "Sound",
     () => {
-      save.sound = on = !on;
+      save.sound = !save.sound;
+      audio?.mix(!!flight && !paused);
       persist();
       options();
     },
-    on ? "On" : "Off",
+    save.sound ? "On" : "Off",
   );
+  for (const key of ["music", "engine", "effects"])
+    button(
+      key,
+      () => {
+        save[key] = (save[key] + 0.25) % 1.25;
+        audio?.mix(!!flight && !paused);
+        persist();
+        options();
+      },
+      Math.round(save[key] * 100) + "%",
+    );
   button(
     "Drag sensitivity",
     () => {
@@ -270,9 +289,11 @@ function resetInput() {
 function pauseMenu() {
   if (!flight || flight.done) return;
   paused = true;
+  audio?.mix(false);
   resetInput();
   const resume = () => {
     paused = false;
+    audio?.mix(true);
     last = performance.now();
     dialog.close();
   };
@@ -346,8 +367,8 @@ const maps = ["sea", "ice"].map((file) => {
 async function launch() {
   if (flight) return;
   if (window.AudioContext) {
-    audio ??= new AudioContext();
-    audio.resume();
+    audio ??= new Soundtrack(save);
+    audio.ctx.resume();
   }
   const selected = stage;
   const image = maps[missions[selected][3] === "ice" ? 1 : 0];
@@ -380,8 +401,19 @@ async function launch() {
   $("main").hidden = true;
   $("section").hidden = false;
   resetInput();
-  tone(160, 0.6, 0.15, 800);
-  flight = new Flight(stage, save.tech, tone);
+  if (!resolution)
+    setResolution(
+      Math.max(
+        1,
+        Math.min(
+          2,
+          Math.ceil((canvas.clientWidth * devicePixelRatio) / 240) / 2,
+        ),
+      ),
+    );
+  audio?.mix(true);
+  sound("launch");
+  flight = new Flight(stage, save.tech, sound);
   paused = false;
   acc = 0;
   last = performance.now();
@@ -396,14 +428,15 @@ function finish(win) {
   resetInput();
   $("main").hidden = false;
   $("section").hidden = true;
-  const bonus = win ? (stage === save.cleared ? 100 : 40) : 0;
+  const pay = f.payout(stage === save.cleared);
   save.best[stage] = Math.max(save.best[stage], f.score);
-  save.coins += f.coins + bonus;
+  save.coins += pay.total;
   save.yards += Math.round(f.t * 180);
   if (win) save.cleared = Math.max(save.cleared, stage + 1);
   persist();
   hub();
-  tone(win ? 360 : 160, 0.6, 0.18, win ? 1390 : 36);
+  audio?.mix(false);
+  sound(win ? "clear" : "loss");
   panel(
     win
       ? stage === 4
@@ -412,16 +445,24 @@ function finish(win) {
       : f.hp
         ? "Flight ended"
         : "Signal lost",
-    f.score +
-      " points · " +
+    f.score.toLocaleString() +
+      " pts · " +
       f.kills +
-      " destroyed · " +
+      " kills · " +
+      f.peak +
+      "× peak · " +
       Math.round(f.t * 180) +
-      " yd. Banked " +
+      " yd. " +
+      "Banked " +
+      pay.total +
+      " coins. " +
       f.coins +
-      " coins" +
-      (win ? " + " + bonus + " clear bonus" : "") +
-      "." +
+      " collected + " +
+      pay.bounty +
+      " from points" +
+      (pay.clear ? " + " + pay.clear + " clear" : "") +
+      (pay.flawless ? " + 50 flawless" : "") +
+      ". " +
       (win && stage === 4 ? " Gold finish available in your locker." : ""),
   );
   if (win && stage < 4)
@@ -453,12 +494,14 @@ function frame(now) {
       );
       acc -= 1 / 120;
     }
+    adaptFrame(now - last);
+    audio?.thrust(flight);
     draw(flight);
     if (flight.done) {
       const f = flight;
       const impact = f.won ? f.boss : f;
       const start = performance.now();
-      tone(180, 0.68, 0.32, 22);
+      sound("hit");
       function outro(t) {
         if (f !== flight) return;
         const progress = Math.min(1, (t - start) / 750);
@@ -542,12 +585,23 @@ function prepareFleet() {
     };
   });
 }
+const flares = new Map();
 function glow(x, y, r, core, color) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, core);
-  g.addColorStop(0.33, color);
-  g.addColorStop(1, "transparent");
-  orb(x, y, r, g);
+  const key = core + color;
+  let tile = flares.get(key);
+  if (!tile) {
+    tile = document.createElement("canvas");
+    tile.width = tile.height = 96;
+    const ctx = tile.getContext("2d"),
+      g = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    g.addColorStop(0, core);
+    g.addColorStop(0.33, color);
+    g.addColorStop(1, "transparent");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 96, 96);
+    flares.set(key, tile);
+  }
+  c.drawImage(tile, x - r, y - r, r * 2, r * 2);
 }
 function exhaust(x, y, length, hot) {
   c.save();
@@ -654,7 +708,23 @@ function draw(f) {
   for (let b of f.blasts) explosion(b, f.t);
   for (let e of f.enemies) enemy(e, f);
   for (let d of f.drops) {
-    if (d.type === "coin") {
+    if (d.alien) {
+      const hue = d.type === "nova" ? "#e68aff" : "#4affdf";
+      c.save();
+      c.translate(d.x, d.y);
+      glow(0, 0, 43, hue, hue + "88");
+      c.rotate(PI / 4);
+      box(-14, -14, 28, 28, "#031629");
+      c.strokeStyle = hue;
+      c.lineWidth = 2;
+      c.strokeRect(-14, -14, 28, 28);
+      c.rotate(-PI / 4);
+      ring(0, 0, 23 + sin(f.t * 6) * 2, hue, 1);
+      label(d.type === "nova" ? "N" : "C", 0, 6, 17, hue);
+      box(-30, 29, 60, 17, "#051527df");
+      label(d.type.toUpperCase(), 0, 42, 12, hue);
+      c.restore();
+    } else if (d.type === "coin") {
       const metal = c.createLinearGradient(
         d.x - 10,
         d.y - 10,
@@ -699,14 +769,14 @@ function draw(f) {
   }
   for (const m of f.missiles) drawMissile(m);
   c.save();
-  c.translate(f.x, f.y);
-  c.rotate(f.vx * 0.00038);
-  c.scale(1 - Math.abs(f.vx) * 0.00036, 1);
-  c.globalAlpha = 0.36;
+  c.translate(f.x, f.y + f.kick);
+  c.rotate(f.bank * 0.32);
+  c.scale(0.88 * cos(f.bank * 0.76), 0.88);
+  c.globalAlpha = f.cloak > 0 ? 0.07 : 0.36;
   c.drawImage(shipShade, -29, -13, 86, 86);
-  c.globalAlpha = 1;
+  c.globalAlpha = f.cloak > 0 ? 0.28 + 0.08 * sin(f.t * 9) : 1;
   for (let i of [-1, 1]) {
-    exhaust(i * 7.3, 36, 26 + 4 * sin(f.t * 57), false);
+    exhaust(i * 7.3, 36, 24 - f.vy * 0.025 + 4 * sin(f.t * 57), false);
     if (f.fire < 0.034) glow(i * 10, -25, 13, "#fff", "#5dfaff88");
   }
   c.drawImage(ship, -43, -43, 86, 86);
@@ -718,6 +788,20 @@ function draw(f) {
     ring(0, 0, 46, "#bafaff");
   }
   c.restore();
+  if (f.cloak > 0) {
+    ring(f.x, f.y, 39, "#52ffda99", 1);
+    label("CLOAK " + Math.ceil(f.cloak) + "s", f.x, f.y - 49, 13, "#92ffef");
+  }
+  if (f.nova > 0) {
+    const r = (0.85 - f.nova) * 1140;
+    c.save();
+    c.globalAlpha = f.nova / 0.85;
+    glow(f.x, f.y, r + 60, "#f9eeff", "#a82affaa");
+    ring(f.x, f.y, r, "#e391ff", 8);
+    ring(f.x, f.y, r * 0.85, "#fff", 2);
+    c.restore();
+    label("NOVA", 240, 160, 26, "#ffbcff");
+  }
   if (f.ring > 0) ring(f.x, f.y, (0.65 - f.ring) * 1450, "#a3ffff", 5);
   for (let b of f.red) {
     glow(b.x, b.y, 16, "white", "#ff1717");
@@ -749,7 +833,8 @@ function draw(f) {
     14,
   );
   label(String(f.score).padStart(6, "0"), 230, 29, 23);
-  label(Math.floor(f.t * 180) + " YD", 230, 49, 13, "#bce7ee");
+  if (f.chain > 1) label(f.chain + "× CHAIN", 230, 49, 14, "#ffcf78");
+  else label(Math.floor(f.t * 180) + " YD", 230, 49, 13, "#bce7ee");
   label("◉ " + f.coins, 365, 28, 19, "#ffda76");
   label("WAVE " + f.wave + "/" + f.count, 365, 49, 13);
   box(0, 62, 480 * Math.min(1, f.t / f.arrival), 2, "#ff8938");
