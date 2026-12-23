@@ -139,10 +139,10 @@ class Soundtrack {
   play(event, x = 240) {
     if (!this.settings.sound || !this.settings.effects) return;
     const now = this.ctx.currentTime;
-    if (event === "explosion" || event === "coin") {
+    if (event === "explosion" || event === "eagles") {
       const key = event + "Limit";
       if (now < (this[key] || 0)) return;
-      this[key] = now + (event === "coin" ? 0.07 : 0.055);
+      this[key] = now + (event === "eagles" ? 0.07 : 0.055);
     }
     if (event === "warning" || event === "danger" || event === "incoming") {
       const music = this.buses.music.gain;
@@ -188,7 +188,12 @@ class Soundtrack {
         incoming: [110, 164.81, 220, 329.63],
         danger: [466, 233, 466, 233],
         ui: [392],
-        coin: [880, 1320],
+        eagles: [880, 1320],
+        wolves: [587, 880, 1175],
+        krakens: [294, 440, 587, 880],
+        set: [440, 659, 880, 1318],
+        beacon: [523, 523],
+        rescue: [659, 784, 988],
         boost: [440, 660, 880],
         cloak: [660, 440, 330],
         clear: [293.66, 440, 523.25, 659.25],
@@ -197,7 +202,7 @@ class Soundtrack {
     notes.forEach((frequency, i) => {
       const o = ctx.createOscillator(),
         gain = ctx.createGain(),
-        start = t + i * (event === "coin" ? 0.045 : 0.11);
+        start = t + i * (event === "eagles" ? 0.045 : 0.11);
       o.frequency.value = frequency;
       gain.gain.setValueAtTime(0, start);
       gain.gain.linearRampToValueAtTime(0.08, start + 0.008);

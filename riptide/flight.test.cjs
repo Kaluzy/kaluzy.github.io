@@ -262,3 +262,62 @@ test("all missions in sequence with upgrades funded by previous clears", () => {
     }
   }
 });
+for (let mode = 1; mode <= 3; mode++) {
+  test(
+    "Lifeline " + mode + " requires extraction after the final pickup",
+    () => {
+      const f = new Flight(0, [0, 0, 0, 0], undefined, "cannon", false, mode);
+      while (!f.done && f.t < 60) {
+        const target = f.exit || f.rafts[0] || { x: 240, y: 580 };
+        if (f.red.some((b) => Math.hypot(f.x - b.x, f.y - b.y) < 85)) f.emp();
+        if (f.exit) assert.ok(f.objectiveMet);
+        f.tick(1 / 120, 0, 0, target);
+      }
+      assert.ok(f.extracted && f.won);
+      assert.equal(f.rescued, mode * 2 + 1);
+      assert.equal(f.payout(true).pilots, f.rescued * 30);
+      assert.equal(f.payout(true).objective, 100);
+      assert.ok(!f.boss);
+    },
+  );
+}
+test("missing the rescue window cannot award a clear", () => {
+  const f = new Flight(0, [0, 0, 0, 0], undefined, "rail", false, 1);
+  f.t = f.arrival - 0.001;
+  f.tick(1 / 120);
+  assert.ok(f.timedOut && f.done && !f.won);
+  assert.equal(f.payout(true).clear, 0);
+});
+test("partial pickup decays outside the rescue radius", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  f.t = 2;
+  f.rescue(0);
+  const r = f.rafts[0];
+  f.x = r.x;
+  f.y = r.y;
+  f.rescue(0.2);
+  assert.ok(r.hold > 0);
+  f.y = 700;
+  f.rescue(0.25);
+  assert.equal(r.hold, 0);
+  assert.equal(f.rescued, 0);
+});
+test("sets consume one of each coin per bonus", () => {
+  const f = new Flight(0, [0, 0, 0, 0]);
+  for (const value of [5, 5, 10, 25, 25]) f.collect({ x: 240, y: 200, value });
+  assert.equal(f.sets, 1);
+  assert.equal(f.payout(false).total, 120);
+  f.collect({ x: 240, y: 200, value: 10 });
+  assert.equal(f.payout(false).total, 180);
+});
+test("each campaign mission has a distinct bonus with a valid counter", () => {
+  const names = new Set();
+  for (let i = 0; i < missions.length; i++) {
+    const f = new Flight(i, [0, 0, 0, 0]);
+    names.add(f.contract[0]);
+    assert.equal(f.progress, 0);
+    assert.ok(!f.objectiveMet);
+    if (f.contract[1] === "rescued") assert.ok(f.raftCount >= f.contract[2]);
+  }
+  assert.equal(names.size, 20);
+});

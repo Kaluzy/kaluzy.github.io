@@ -38,6 +38,9 @@ const systems = [
 ];
 const save = {
   coins: 0,
+  lifetime: [0, 0, 0],
+  savedPilots: 0,
+  rescueBest: {},
   weapon: "cannon",
   warzone: false,
   tech: [0, 0, 0, 0],
@@ -214,6 +217,7 @@ function map(page = Math.floor(stage / 5)) {
   for (let i = page * 5; i < page * 5 + 5; i++) {
     const [name, boss, waves] = missions[i];
     const awards = save.medals[i];
+    const [title, key, goal, unit] = contracts[i];
     button(
       number(i) + " / " + name,
       i <= save.cleared
@@ -235,11 +239,15 @@ function map(page = Math.floor(stage / 5)) {
         boss +
         " · " +
         save.best[i].toLocaleString() +
-        " pts",
+        " pts · " +
+        (awards & 8 ? "✓ " : "") +
+        goal +
+        " " +
+        unit,
     );
   }
   const legend = document.createElement("p");
-  legend.textContent = "★ Clear   ·   ★ No hits   ·   ★ Warzone";
+  legend.textContent = "★ Clear   ·   ★ No hits   ·   ★ Warzone · ✓ Objective";
   dialog.append(legend);
   back();
 }
@@ -254,8 +262,9 @@ function purchase(cost, apply, refresh) {
 function shop() {
   const back = panel(
     "Tech bay",
-    "Salvage pays 5, 10 or 25 credits. Each 1,000 points earns 5 credits or 8 in Warzone. Chain kills within 2.25s for up to 5× points. A hit breaks the chain. Upgrades stay equipped.",
+    "One of each coin in a flight pays 50 extra credits per set. Each 1,000 points earns 5 credits or 8 in Warzone. Chain kills within 2.25s for up to 5× points. A hit breaks the chain. Upgrades stay equipped.",
   );
+  collection();
   systems.forEach((name, i) => {
     let rank = save.tech[i],
       price = (i === 4 ? [320, 550, 850] : [90, 180, 300])[rank];
@@ -367,6 +376,8 @@ $("#log").onclick = () => {
       save.cleared +
       " / 20 sectors cleared",
   );
+  collection();
+  button("Pilots rescued", null, String(save.savedPilots));
   missions.forEach(([name], i) => button(name, null, String(save.best[i])));
   if (save.legacy) button("Original arcade best", null, String(save.legacy));
   back();
@@ -394,7 +405,9 @@ function pauseMenu() {
   };
   panel(
     "Flight paused",
-    "Collected credits are yours even if you leave.",
+    flight.rescueMode
+      ? "Track the raft until the rescue ring fills. After reaching your quota, fly to the green exit."
+      : "Hold by an SOS raft to save its pilot. Complete your optional objective and defeat the boss for 100 extra credits.",
     resume,
   );
   button("Resume", resume, "", "", true);
@@ -456,8 +469,56 @@ function sprite(image, w, h, filter) {
   return out;
 }
 const credit = new Image(),
+  wolf = new Image(),
+  kraken = new Image(),
+  raft = new Image(),
   destroyer = new Image();
-credit.src = "credit.svg";
+credit.src = "eagle.webp";
+wolf.src = "wolf.webp";
+kraken.src = "kraken.webp";
+raft.src = "raft.webp";
+const tokens = [credit, wolf, kraken];
+function collection() {
+  const strip = document.createElement("div");
+  strip.className = "collection";
+  tokens.forEach((token, i) => {
+    const cell = document.createElement("div"),
+      icon = token.cloneNode(),
+      name = document.createElement("strong"),
+      count = document.createElement("small");
+    name.textContent = ["Eagle · 5", "Wolf · 10", "Kraken · 25"][i];
+    count.textContent = save.lifetime[i].toLocaleString() + " found";
+    cell.append(icon, name, count);
+    strip.append(cell);
+  });
+  dialog.append(strip);
+}
+function lifeline() {
+  const back = panel(
+    "Lifeline",
+    missions[stage][0] +
+      " · " +
+      (save.warzone ? "Warzone" : "Standard") +
+      ". Hold near each orange raft until the ring fills. Fly to the green exit before time runs out. Each pilot earns 30 credits. No boss or campaign unlock.",
+  );
+  lifelines.forEach(([name, goal, count, gap], i) => {
+    const best = save.rescueBest[stage + "-" + (i + 1) + "-" + save.warzone];
+    button(
+      name,
+      () => launch(i + 1),
+      ["Easy", "Hard", "Elite"][i],
+      goal +
+        " of " +
+        count +
+        " pilots · " +
+        Math.ceil(16.3 + (count - 1) * gap) +
+        "s" +
+        (best ? " · Best " + best + "s" : ""),
+    );
+  });
+  back();
+}
+$("#lifeline").onclick = lifeline;
 destroyer.src = "destroyer.webp";
 const maps = new Map();
 function terrainImage(file) {
@@ -467,7 +528,7 @@ function terrainImage(file) {
   maps.set(file, image);
   return image;
 }
-async function launch() {
+async function launch(mode = 0) {
   if (flight) return;
   if (window.AudioContext) {
     audio ??= new Soundtrack(save);
@@ -482,6 +543,9 @@ async function launch() {
       fleet.decode(),
       commandFleet.decode(),
       credit.decode(),
+      wolf.decode(),
+      kraken.decode(),
+      raft.decode(),
       destroyer.decode(),
     ]);
   } catch {
@@ -518,13 +582,13 @@ async function launch() {
     );
   audio?.mix(true);
   sound("launch");
-  flight = new Flight(stage, save.tech, sound, save.weapon, save.warzone);
+  flight = new Flight(stage, save.tech, sound, save.weapon, save.warzone, mode);
   paused = false;
   acc = 0;
   last = performance.now();
   raf = requestAnimationFrame(frame);
 }
-$("#launch").onclick = launch;
+$("#launch").onclick = () => launch();
 function finish(win) {
   cancelAnimationFrame(raf);
   const f = flight;
@@ -533,45 +597,78 @@ function finish(win) {
   resetInput();
   $("main").hidden = false;
   $("section").hidden = true;
-  const pay = f.payout(stage === save.cleared);
-  save.best[stage] = Math.max(save.best[stage], f.score);
+  const key = stage + "-" + f.rescueMode + "-" + f.warzone;
+  const pay = f.payout(
+    f.rescueMode ? !save.rescueBest[key] : stage === save.cleared,
+  );
+  save.savedPilots += f.rescued;
+  [f.eagles, f.wolves, f.krakens].forEach((n, i) => (save.lifetime[i] += n));
+  if (f.rescueMode) {
+    if (win)
+      save.rescueBest[key] = Math.min(
+        save.rescueBest[key] || Infinity,
+        Math.round(f.t * 10) / 10,
+      );
+  } else {
+    save.best[stage] = Math.max(save.best[stage], f.score);
+
+    if (win) save.medals[stage] |= 1 | (f.hits ? 0 : 2) | (f.warzone ? 4 : 0);
+    if (win && f.objectiveMet) save.medals[stage] |= 8;
+    if (win) save.cleared = Math.max(save.cleared, stage + 1);
+  }
   save.coins += pay.total;
   save.yards += Math.round(f.t * 180);
-  if (win) save.medals[stage] |= 1 | (f.hits ? 0 : 2) | (f.warzone ? 4 : 0);
-  if (win) save.cleared = Math.max(save.cleared, stage + 1);
   persist();
   hub();
   audio?.mix(false);
   sound(win ? "clear" : "loss");
   panel(
-    win
-      ? stage === missions.length - 1
-        ? "Campaign clear"
-        : "Sector clear"
-      : f.hp
-        ? "Flight ended"
-        : "Signal lost",
+    f.rescueMode
+      ? win
+        ? "Crew extracted"
+        : f.timedOut
+          ? "Time expired"
+          : f.hp
+            ? "Flight ended"
+            : "Signal lost"
+      : win
+        ? stage === missions.length - 1
+          ? "Campaign clear"
+          : "Sector clear"
+        : f.hp
+          ? "Flight ended"
+          : "Signal lost",
     f.score.toLocaleString() +
       " pts · " +
       f.kills +
       " kills · " +
       f.peak +
       "× peak · " +
-      Math.round(f.t * 180) +
-      " yd. " +
-      "Banked " +
-      pay.total +
-      " credits. " +
-      f.coins +
-      " collected + " +
-      pay.bounty +
-      " from points" +
-      (pay.clear ? " + " + pay.clear + " clear" : "") +
-      (pay.flawless ? " + 50 flawless" : "") +
-      ". " +
-      (win && stage === 4 ? " Gold finish available in your locker." : ""),
+      f.t.toFixed(1) +
+      "s" +
+      (win && !f.rescueMode && stage === 4 ? " · Gold unlocked" : ""),
   );
-  if (win && stage < missions.length - 1)
+  const ledger = document.createElement("dl");
+  ledger.className = "ledger";
+  for (const [name, value] of [
+    ["Coins collected", f.coins],
+    ["Score payout", pay.bounty],
+    ["Pilots saved × " + f.rescued, pay.pilots],
+    ["Coin sets × " + f.sets, pay.trios],
+    [f.contract[0], pay.objective],
+    [f.rescueMode ? "Extraction" : "Sector clear", pay.clear],
+    ["Flawless", pay.flawless],
+    ["Credits banked", pay.total],
+  ]) {
+    if (!value && name !== "Credits banked") continue;
+    const term = document.createElement("dt"),
+      amount = document.createElement("dd");
+    term.textContent = name;
+    amount.textContent = "+" + value;
+    ledger.append(term, amount);
+  }
+  dialog.append(ledger);
+  if (win && !f.rescueMode && stage < missions.length - 1)
     button(
       "Next · " + missions[stage + 1][0],
       () => {
@@ -583,7 +680,8 @@ function finish(win) {
       "",
       true,
     );
-  button("Fly again", launch);
+  button("Fly again", () => launch(f.rescueMode));
+  if (f.rescueMode) button("Rescue missions", lifeline);
   button("Tech bay", shop);
   button("Return to base", () => dialog.close());
 }
@@ -606,6 +704,10 @@ function frame(now) {
     draw(flight);
     if (flight.done) {
       const f = flight;
+      if (f.rescueMode && f.hp > 0) {
+        finish(f.won);
+        return;
+      }
       const impact = f.won ? f.boss : f;
       const start = performance.now();
       sound("hit");
@@ -873,17 +975,103 @@ function drawShell(s) {
   c.restore();
 }
 function drawCredit(d, t) {
-  const size = d.value === 25 ? 38 : d.value === 10 ? 32 : 27;
+  const i = d.value === 25 ? 2 : d.value === 10 ? 1 : 0;
+  const size = [32, 37, 43][i];
+  const a = t * 3.3 + d.x * 0.019;
   c.save();
-  c.translate(d.x, d.y);
-  glow(0, 0, size, "#ffbd4a", "#f8a22e55");
-  c.scale(0.87 + 0.13 * cos(t * 4 + d.x * 0.015), 1);
-  c.drawImage(credit, -size / 2, -size / 2, size, size);
-  if (d.value >= 10)
-    ring(0, 0, size * 0.62, d.value === 25 ? "#fbe1a0" : "#ffbe4b", 1.5);
+  c.translate(d.x, d.y + 2 * sin(a));
+  glow(0, 0, size * 0.9, "#fff", ["#ffbe3977", "#87deff88", "#d648ffb0"][i]);
+  c.scale(reduceMotion.matches ? 1 : 0.68 + 0.32 * Math.abs(cos(a)), 1);
+  c.drawImage(tokens[i], -size / 2, -size / 2, size, size);
+  glow(cos(a) * size * 0.39, sin(a) * size * 0.39, 5, "#fff", "#fff6c8a8");
   c.restore();
 }
-
+function drawRescue(f) {
+  for (const r of f.rafts) {
+    c.save();
+    c.translate(r.x, r.y);
+    const pulse = (f.t * 1.1 + r.phase) % 1;
+    c.globalAlpha = 0.75 * (1 - pulse);
+    ring(0, 0, 29 + 33 * pulse, "#85fff1", 2);
+    c.globalAlpha = 1;
+    c.rotate(0.13 * sin(f.t * 3));
+    c.drawImage(raft, -22, -22, 44, 44);
+    c.restore();
+    if (r.link) {
+      c.strokeStyle = "#8bfff0";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(f.x, f.y);
+      c.lineTo(r.x, r.y);
+      c.stroke();
+    }
+  }
+  if (f.exit) {
+    const { x, y } = f.exit;
+    glow(x, y, 70, "#00eebbaa", "#00deb944");
+    ring(x, y, 50, "#85ffcb", 3);
+    ring(x, y, 50 - 20 * ((f.t * 1.3) % 1), "#85ffcb", 1);
+    label("EXIT", x, y + 6, 17);
+  }
+}
+function rescueOverlay(f) {
+  for (const r of f.rafts) {
+    const x = r.x,
+      y = r.y;
+    if (r.hold > 0) {
+      ring(x, y, 46, "#00151dc0", 6);
+      c.beginPath();
+      c.arc(x, y, 46, -PI / 2, (2 * PI * r.hold) / f.holdTime - PI / 2);
+      c.lineWidth = 4;
+      c.strokeStyle = "#65ffbb";
+      c.stroke();
+    }
+    box(x - 32, y - 63, 64, 19, "#00131be6");
+    label(
+      r.link ? "HOLD" : "SOS",
+      x,
+      y - 49,
+      13,
+      r.link ? "#70ffcf" : "#ffbb64",
+    );
+  }
+}
+function displayObjective(f) {
+  const [title, key, goal, unit] = f.contract;
+  const now = Math.min(f.progress, goal);
+  box(0, 64, 480, 25, "#031622e6");
+  if (f.rescueMode) {
+    label(
+      f.exit ? "FLY TO EXIT" : "LIFELINE  /  " + now + " OF " + goal + " SAFE",
+      177,
+      81,
+      14,
+      "#72ffe2",
+    );
+    label(
+      Math.ceil(f.arrival - f.t) + "s",
+      413,
+      81,
+      15,
+      f.arrival - f.t < 8 ? "#ff8262" : "white",
+    );
+  } else {
+    label(
+      (f.objectiveMet ? "✓  " : "") +
+        title.toUpperCase() +
+        "    /    " +
+        now +
+        " OF " +
+        goal +
+        " " +
+        unit.toUpperCase(),
+      240,
+      81,
+      13,
+      f.objectiveMet ? "#70ffb8" : "#ffeac7",
+    );
+  }
+}
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 function draw(f) {
   // Feather overlapping passes to avoid a mirrored shoreline at the seam.
@@ -915,6 +1103,7 @@ function draw(f) {
     );
   }
   for (const e of f.enemies) if (e.naval) drawShip(e, f.t);
+  drawRescue(f);
   for (let b of f.blasts) explosion(b, f.t);
   for (let e of f.enemies) if (!e.naval) enemy(e, f);
   for (let d of f.drops) {
@@ -951,8 +1140,8 @@ function draw(f) {
     c.shadowColor = "#021221";
     c.shadowBlur = 5;
     label(
-      "+" + receipt.value,
-      receipt.x,
+      typeof receipt.value === "number" ? "+" + receipt.value : receipt.value,
+      clamp(receipt.x, 52, 428),
       receipt.y - 26 - 40 * k,
       16,
       "#ffde80",
@@ -1070,6 +1259,7 @@ function draw(f) {
     c.stroke();
   }
   c.restore();
+  rescueOverlay(f);
   const hud = c.createLinearGradient(0, 0, 0, 92);
   hud.addColorStop(0, "#00101bf9");
   hud.addColorStop(0.62, "#021723df");
@@ -1095,6 +1285,7 @@ function draw(f) {
   label("WAVE " + f.wave + "/" + f.count, 365, 49, 13);
   box(0, 62, 480 * Math.min(1, f.t / f.arrival), 2, "#ff8938");
   let name = missions[stage][1].toUpperCase();
+  if (!f.boss) displayObjective(f);
   if (f.boss) {
     box(0, 64, 480, 24, "#001525");
     box(0, 64, 480 * Math.max(0, f.boss.hp / f.boss.max), 24, "#cd2444");
@@ -1108,7 +1299,7 @@ function draw(f) {
       240,
       81,
     );
-  } else if (f.t < 1.1 || f.t > f.arrival - 2) {
+  } else if (!f.rescueMode && (f.t < 1.1 || f.t > f.arrival - 2)) {
     box(90, 104, 300, 38, "#001523db");
     label(
       f.t < 2 ? missions[stage][0].toUpperCase() : name + " INBOUND",
@@ -1117,7 +1308,8 @@ function draw(f) {
       18,
     );
   }
-  if (stage === 0 && f.t < 4) label("DRAG OR WASD  /  Q TO SWAP", 240, 781, 13);
+  if (stage === 0 && !f.rescueMode && f.t < 4)
+    label("DRAG OR WASD  /  Q TO SWAP", 240, 781, 13);
   const status =
     "Seekers   /   " +
     (f.rearm > 0 ? "Rearming " + Math.ceil(f.rearm) + "s" : "Ready");

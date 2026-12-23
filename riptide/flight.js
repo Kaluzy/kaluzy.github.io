@@ -23,6 +23,33 @@ const missions = [
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const { sin, cos, PI } = Math;
+const contracts = [
+  ["First signal", "rescued", 1, "pilot"],
+  ["Wolf pack", "wolves", 2, "Wolves"],
+  ["Hull breaker", "ships", 2, "ships"],
+  ["Silent flight", "cloaks", 1, "Cloak"],
+  ["Complete set", "sets", 1, "coin set"],
+  ["Canyon patrol", "intercepts", 2, "interceptors"],
+  ["Harbor evac", "rescued", 3, "pilots"],
+  ["Afterburn", "novas", 2, "Novas"],
+  ["Gold rush", "eagles", 20, "Eagles"],
+  ["Blockade", "ships", 4, "ships"],
+  ["Night watch", "wolves", 5, "Wolves"],
+  ["Ember rescue", "rescued", 4, "pilots"],
+  ["Deep salvage", "krakens", 3, "Krakens"],
+  ["Pulse storm", "clearedShots", 15, "EMP clears"],
+  ["Air superiority", "kills", 65, "kills"],
+  ["Neon hunter", "intercepts", 4, "interceptors"],
+  ["Hidden blade", "cloaks", 3, "Cloaks"],
+  ["Polar rescue", "rescued", 5, "pilots"],
+  ["Fleet hunter", "ships", 5, "ships"],
+  ["Last lifeline", "rescued", 6, "pilots"],
+];
+const lifelines = [
+  ["Coast Guard", 3, 5, 4.8, 0.55],
+  ["Storm Patrol", 5, 7, 4.3, 0.68],
+  ["Blackout", 7, 8, 3.9, 0.82],
+];
 class Flight {
   constructor(
     stage,
@@ -30,9 +57,23 @@ class Flight {
     sound = () => {},
     weapon = "cannon",
     warzone = false,
+    rescueMode = 0,
   ) {
     Object.assign(this, {
       stage,
+      rescueMode,
+      rafts: [],
+      launched: 0,
+      rescued: 0,
+      intercepts: 0,
+      ships: 0,
+      clearedShots: 0,
+      eagles: 0,
+      wolves: 0,
+      krakens: 0,
+      sets: 0,
+      cloaks: 0,
+      novas: 0,
       tech,
       sound,
       weapon,
@@ -77,6 +118,19 @@ class Flight {
     this.depth = Math.max(0, stage - 4);
     this.interval = 3.3 - this.depth * 0.038;
     this.arrival = this.count * this.interval + 4;
+    this.contract = contracts[stage];
+    this.holdTime = 0.55;
+    this.raftCount = this.contract[1] === "rescued" ? this.contract[2] + 2 : 2;
+    this.raftGap = (this.arrival - 10) / (this.raftCount - 1);
+    if (rescueMode) {
+      const [name, goal, total, gap, hold] = lifelines[rescueMode - 1];
+      this.contract = [name, "rescued", goal, "pilots"];
+      this.raftCount = total;
+      this.raftGap = gap;
+      this.holdTime = hold;
+      this.arrival = 1.3 + (total - 1) * gap + 15;
+      this.count = Math.ceil(this.arrival / this.interval);
+    }
     this.bossHP = 112 + Math.min(4, stage) * 30 + this.depth * 12;
     this.route = missions[stage][5] || ["0", "1", "2", "3", "1230"][stage];
     this.escort = tech[4] || 0;
@@ -180,15 +234,81 @@ class Flight {
     this.sound(type, this.x);
     this.burst(this, type === "nova" ? "#df7aff" : "#64fff2", 36);
     if (type === "cloak") {
+      this.cloaks++;
       this.cloak = 5;
       return;
     }
+    this.novas++;
     this.nova = 0.85;
     this.red = [];
     for (const e of this.enemies)
       if (e.y > 0 && e.y < 800) e.hp -= e.big ? 36 : 10;
   }
+  get progress() {
+    return this[this.contract[1]];
+  }
+  get objectiveMet() {
+    return this.progress >= this.contract[2];
+  }
+  rescue(dt) {
+    if (
+      this.launched < this.raftCount &&
+      this.t >= 1.3 + this.launched * this.raftGap &&
+      !(this.rescueMode && this.objectiveMet)
+    ) {
+      const n = this.launched++;
+      const base = [170, 313, 211, 133, 330, 245, 150, 285][
+        (this.stage + n) % 8
+      ];
+      this.rafts.push({ base, x: base, y: 123, hold: 0, phase: n * 2 });
+      this.sound("beacon", base);
+    }
+    for (const r of this.rafts) {
+      r.y += dt * (this.rescueMode ? 68 + this.rescueMode * 6 : 72);
+      r.x = r.base + 25 * sin(this.t * 1.4 + r.phase);
+      r.link = distance(r, this) < 62;
+      r.hold = clamp(r.hold + (r.link ? 1 : -1.6) * dt, 0, this.holdTime);
+      if (r.hold >= this.holdTime) {
+        this.rescued++;
+        this.score += 750;
+        r.safe = true;
+        this.burst(r, "#70ffe4", 19);
+        this.sound("rescue", r.x);
+        this.receipts.push({ x: r.x, y: r.y, t: this.t, value: "PILOT SAFE" });
+      }
+    }
+    this.rafts = this.rafts.filter((r) => !r.safe && r.y < 792);
+    if (this.rescueMode && this.objectiveMet) {
+      this.rafts = [];
+      if (!this.exit) {
+        this.exit = { x: this.x < 240 ? 356 : 124, y: 175 };
+        this.sound("incoming");
+      }
+      this.extracted = distance(this, this.exit) < 50;
+    }
+  }
+  collect(d) {
+    const key =
+      d.value === 25 ? "krakens" : d.value === 10 ? "wolves" : "eagles";
+    this[key]++;
+    this.coins += d.value;
+    const complete =
+      Math.min(this.eagles, this.wolves, this.krakens) > this.sets;
+    if (complete) this.sets++;
+    this.receipts.push({
+      x: d.x,
+      y: d.y,
+      t: this.t,
+      value: complete ? "SET +50" : d.value,
+    });
+    this.sound(complete ? "set" : key, this.x);
+  }
   payout(first) {
+    const trios = this.sets * 50,
+      pilots = this.rescued * 30,
+      objective = this.won && this.objectiveMet ? 100 : 0;
+    const bonus = trios + pilots + objective;
+
     const bounty = Math.floor(this.score / 1000) * (this.warzone ? 8 : 5);
     const clear = this.won ? (first ? 100 : 40) + this.stage * 10 : 0;
     const flawless = this.won && !this.hits ? 50 : 0;
@@ -196,11 +316,16 @@ class Flight {
       bounty,
       clear,
       flawless,
-      total: this.coins + bounty + clear + flawless,
+      trios,
+      pilots,
+      objective,
+      bonus,
+      total: this.coins + bounty + clear + flawless + bonus,
     };
   }
   emp() {
     if (this.pulse > 0 || this.done) return;
+    this.clearedShots += this.red.length;
     this.pulse = 14 - this.tech[3] * 2;
     this.ring = 0.65;
     this.immune = Math.max(this.immune, 1.3);
@@ -455,7 +580,8 @@ class Flight {
     if (this.fire <= 0) this.firePrimary();
     if (this.wave < this.count && this.t > this.wave * this.interval)
       this.spawn();
-    if (this.t >= this.arrival && !this.boss) {
+    this.rescue(dt);
+    if (!this.rescueMode && this.t >= this.arrival && !this.boss) {
       const max = this.bossHP;
       this.boss = {
         x: 240,
@@ -504,6 +630,8 @@ class Flight {
       for (const b of this.shots) this.impact(b, e);
       if (e.hp <= 0) {
         this.kills++;
+        if (e.naval) this.ships++;
+        if (e.interceptor) this.intercepts++;
         this.blasts.push({ x: e.x, y: e.y, t: this.t, r: e.r });
         this.chain = Math.min(5, this.chain + 1);
         this.peak = Math.max(this.peak, this.chain);
@@ -563,9 +691,7 @@ class Flight {
         d.used = true;
         if (d.alien) this.alien(d.type);
         else if (d.type === "coin") {
-          this.coins += d.value;
-          this.receipts.push({ x: d.x, y: d.y, t: this.t, value: d.value });
-          this.sound("coin", this.x);
+          this.collect(d);
         } else {
           if (d.type === "repair") this.hp = Math.min(this.max, this.hp + 1);
           else this.gun = Math.min(3, this.gun + 1);
@@ -587,8 +713,11 @@ class Flight {
     );
     this.receipts = this.receipts.filter((r) => this.t - r.t < 0.66);
     this.drops = this.drops.filter((d) => !d.used && d.y < 835);
-    this.won = this.hp > 0 && this.boss?.hp <= 0;
-    this.done = this.hp <= 0 || this.won;
+    this.won =
+      this.hp > 0 && (this.rescueMode ? !!this.extracted : this.boss?.hp <= 0);
+    this.timedOut = !!this.rescueMode && !this.won && this.t >= this.arrival;
+    this.done = this.hp <= 0 || this.won || this.timedOut;
   }
 }
-if (typeof module !== "undefined") module.exports = { Flight, missions };
+if (typeof module !== "undefined")
+  module.exports = { Flight, missions, contracts, lifelines };
